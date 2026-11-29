@@ -145,7 +145,7 @@ local nextSoundfade       = 0
 
 
 -- Filled in by the "video-style death" section at the end of this file (the camera lives in the body's eyes).
-local GetRagdollEyeView, HideRagdollHead
+local GetRagdollEyeView, HideRagdollHead, DeathColorPass
 
 -- the corpse that belongs to us
 local function FindDeathRagdoll(ply)
@@ -746,6 +746,7 @@ local testUntil, testStart, testInstant = 0, 0, false
 local eyePosSmooth, eyeAngSmooth = nil, nil
 local headHiddenEnt, headHiddenBone, headHiddenPrev = nil, nil, nil
 local staticStation, staticLoading = nil, false
+local colorPassFrame = -1   -- frame in which the real colour drain last ran
 
 -- ---- the camera in the body -------------------------------------------------------------
 -- (smoothed so a tumbling ragdoll does not shake the screen apart)
@@ -825,12 +826,16 @@ end
 
 -- 0 = clear picture, 1 = pure static
 local function GetStaticLevel()
+    local staticStartsAt = DEATH_DARK_START + DEATH_DARK_TIME + DEATH_BLACK_HOLD
+    local normal = Smooth((DeathClock() - staticStartsAt) / STATIC_FADE_TIME)
     if IsInstantDeath() then
         local since = (testUntil > CurTime()) and (CurTime() - testStart) or (CurTime() - instantStart)
-        return Smooth((since - INSTANT_BLACK_HOLD) / STATIC_FADE_TIME)
+        local instant = Smooth((since - INSTANT_BLACK_HOLD) / STATIC_FADE_TIME)
+        -- (a flag that arrives late, while the normal sequence is already running, never sets the static back)
+        if testUntil > CurTime() then return instant end
+        return math.max(instant, normal)
     end
-    local staticStartsAt = DEATH_DARK_START + DEATH_DARK_TIME + DEATH_BLACK_HOLD
-    return Smooth((DeathClock() - staticStartsAt) / STATIC_FADE_TIME)
+    return normal
 end
 
 -- how far the colour has drained (normal deaths)
@@ -1054,12 +1059,24 @@ local deathGradientR = surface.GetTextureID("vgui/gradient-r")
 local deathGradientU = surface.GetTextureID("vgui/gradient-u")
 local deathGradientD = surface.GetTextureID("vgui/gradient-d")
 
--- HUDPaint, not DrawOverlay: panels (the esc menu) are drawn after HUDPaint, so the menu sits ON TOP of the death
--- (HOOK_LOW = last of the HUD hooks, so it still covers the rest of the HUD)
-hook.Add("HUDPaint", "DeathStaticOverlay", function()
+-- DrawOverlay is the very last thing drawn each frame. HUDPaint is NOT safe for this: a death scene we render
+-- ourselves draws the HUD inside that render, and screen effects (other addons) can repaint over it afterwards -
+-- that made the grey / black phases of a real death vanish while the static still showed.
+-- While the esc menu is open the overlay steps aside, so the menu is always readable on top of the game.
+hook.Add("DrawOverlay", "DeathStaticOverlay", function()
     if not StaticDeathActive() then return end
+    if IsValid(MainMenu) and MainMenu:IsVisible() then return end
 
     local w, h = ScrW(), ScrH()
+
+    -- A death scene that we render ourselves may skip the engine's screen-effects hook, and with it the real colour
+    -- drain. Then a grey wash stands in for it (same timing), so the first second of a death never looks plain.
+    local grey = GetGreyLevel()
+    if grey > 0 and colorPassFrame ~= FrameNumber() then
+        surface.SetDrawColor(120, 120, 120, 150 * grey)
+        surface.DrawRect(0, 0, w, h)
+    end
+
     local dark = GetDarkLevel()
     if dark >= 1 then
         -- solid black (instant deaths start here); the static brightens out of it
@@ -1084,13 +1101,16 @@ hook.Add("HUDPaint", "DeathStaticOverlay", function()
     local level = GetStaticLevel()
     if level <= 0 then return end
     DrawStatic(level, w, h)
-end, HOOK_LOW or 1)
+end)
 
 -- the colour drains to grey
-hook.Add("RenderScreenspaceEffects", "DeathStaticColor", function()
+DeathColorPass = function()
     if not StaticDeathActive() then return end
     local level = GetGreyLevel()
     if level <= 0 then return end
+
+    colorPassFrame = FrameNumber() -- (HUDPaint below draws a stand-in when this did not run)
+
     DrawColorModify({
         ["$pp_colour_addr"] = 0,
         ["$pp_colour_addg"] = 0,
@@ -1102,11 +1122,16 @@ hook.Add("RenderScreenspaceEffects", "DeathStaticColor", function()
         ["$pp_colour_mulg"] = 0,
         ["$pp_colour_mulb"] = 0,
     })
+end
+
+hook.Add("RenderScreenspaceEffects", "DeathStaticColor", function()
+    DeathColorPass()
 end)
 
 -- ---- guaranteed priority for the camera ----------------------------------------------------
 -- Even with the other hooks parked, something may still answer first. While dead we sit on top of hook.Call.
 local originalHookCall, wrappedHookCall = nil, nil
+local nextCameraErrorPrint = 0
 
 local function InstallHookCallWrapper()
     if hook.Call == wrappedHookCall then return end
@@ -1125,7 +1150,8 @@ local function InstallHookCallWrapper()
 
             if ok then
                 if result ~= nil then return result end
-            else
+            elseif CurTime() > (nextCameraErrorPrint or 0) then
+                nextCameraErrorPrint = CurTime() + 5
                 ErrorNoHaltWithStack(result)
             end
         end
@@ -1154,11 +1180,15 @@ hook.Add("Think", "DeathStaticThink", function()
         ownDeathStart = 0
     elseif ownHasLived and ownDeathStart == 0 then
         ownDeathStart = CurTime()
+        print("[DeathStatic] you died: the death sequence starts")
     end
 
     -- instant death: remember when the flag first showed up (cleared again on respawn)
     if HeadshotFlagged() then
-        if instantStart == 0 then instantStart = CurTime() end
+        if instantStart == 0 then
+            instantStart = CurTime()
+            print("[DeathStatic] instant death (headshot / explosion / killbrick): black, then static")
+        end
     else
         instantStart = 0
     end
@@ -1213,9 +1243,11 @@ hook.Add("Think", "DeathStaticThink", function()
 
     if cv_static_debug:GetBool() and CurTime() > nextDebugPrint then
         nextDebugPrint = CurTime() + 1
-        print(string.format("[DeathStatic] isDead=%s ownDeath=%.1f instant=%s active=%s level=%.2f ragdoll=%s authority=%s noise=%s sound=%s",
+        local active = StaticDeathActive()
+        print(string.format("[DeathStatic] isDead=%s ownDeath=%.1f instant=%s active=%s grey=%.2f dark=%.2f static=%.2f ragdoll=%s authority=%s noise=%s sound=%s",
             tostring(isDead), ownDeathStart > 0 and (CurTime() - ownDeathStart) or 0, tostring(IsInstantDeath()),
-            tostring(StaticDeathActive()), GetStaticLevel(), tostring(IsValid(ragdollEnt)), tostring(authorityTaken),
+            tostring(active), active and GetGreyLevel() or 0, active and GetDarkLevel() or 0, active and GetStaticLevel() or 0,
+            tostring(IsValid(ragdollEnt)), tostring(authorityTaken),
             tostring(noiseReady and noiseMat ~= nil), tostring(IsValid(staticStation))))
     end
 end)
