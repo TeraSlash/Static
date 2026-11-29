@@ -223,14 +223,20 @@ hook.Add("PlayerDeath", "DeathEffect_Headshot", function(ply)
     end
 
     -- the damage code can finish its bookkeeping a moment after the death: look again
+    -- (the corpse, and with it a blown-off head, shows up a moment AFTER the death: a console log showed the flag
+    -- arriving 1.7s late with a re-check at 0 / 0.2 / 1s, so now it is looked at 20 times a second for 3 seconds)
     if not headshot then
-        for _, delay in ipairs({0, 0.2, 1}) do
-            timer.Simple(delay, function()
-                if IsValid(ply) and not ply:Alive() and not ply:GetNWBool("DeathEffect_Headshot", false) and DeathEffect_WasHeadshot(ply) then
-                    DeathEffect_FlagHeadshot(ply)
-                end
-            end)
-        end
+        local name = "DeathEffect_Recheck_" .. ply:EntIndex()
+        timer.Create(name, 0.05, 60, function()
+            if not IsValid(ply) or ply:Alive() or ply:GetNWBool("DeathEffect_Headshot", false) then
+                timer.Remove(name)
+                return
+            end
+            if DeathEffect_WasHeadshot(ply) then
+                DeathEffect_FlagHeadshot(ply)
+                timer.Remove(name)
+            end
+        end)
     end
 end)
 
