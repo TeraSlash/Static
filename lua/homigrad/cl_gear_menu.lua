@@ -98,6 +98,28 @@ local function Text(str, font, x, y, color, ax, ay)
     draw.SimpleText(str, font, x, y, color, ax or TEXT_ALIGN_LEFT, ay or TEXT_ALIGN_TOP)
 end
 
+-- the radial menu's crosshair: a small cross around a diamond, drawn where the mouse is
+local function DrawCrosshair(mx, my, alpha)
+    surface.SetDrawColor(255, 255, 255, 235 * alpha)
+    local near, far, t = S(7), S(20), math.max(2, S(2))
+    surface.DrawRect(mx + near, my - t / 2, far - near, t)
+    surface.DrawRect(mx - far, my - t / 2, far - near, t)
+    surface.DrawRect(mx - t / 2, my + near, t, far - near)
+    surface.DrawRect(mx - t / 2, my - far, t, far - near)
+    draw.NoTexture()
+    local r = S(4)
+    local dia = { { x = mx, y = my - r }, { x = mx + r, y = my }, { x = mx, y = my + r }, { x = mx - r, y = my } }
+    surface.DrawPoly(dia)
+    surface.DrawPoly({ dia[4], dia[3], dia[2], dia[1] })
+end
+
+-- every panel of the menu gets the invisible mouse (the crosshair is the mouse here)
+local function BlankCursor(panel)
+    if not IsValid(panel) then return end
+    panel:SetCursor("blank")
+    for _, child in ipairs(panel:GetChildren()) do BlankCursor(child) end
+end
+
 local iconCache = {}
 local function IconMaterial(path)
     if not path then return nil end
@@ -415,6 +437,35 @@ local function Open()
     menu:AlphaTo(255, 0.18, 0)
     menu.dropCount = 10
 
+    -- a see-through layer behind the menu (clicking outside the menu closes it, and the mouse stays invisible there too)
+    local backdrop = vgui.Create("DPanel")
+    backdrop:SetPos(0, 0)
+    backdrop:SetSize(ScrW(), ScrH())
+    backdrop:MakePopup()
+    backdrop:SetKeyboardInputEnabled(false)
+    backdrop:SetAlpha(0)
+    backdrop:AlphaTo(255, 0.18, 0)
+    backdrop:SetCursor("blank")
+    function backdrop:Paint(w, h) surface.SetDrawColor(0, 0, 0, 120) surface.DrawRect(0, 0, w, h) end
+    function backdrop:OnMousePressed() if IsValid(menu) then menu:Close() end end
+    backdrop:MoveToBack()
+    menu:MoveToFront()
+
+    -- the crosshair, above everything and not taking any clicks
+    local crosshair = vgui.Create("DPanel")
+    crosshair:SetPos(0, 0)
+    crosshair:SetSize(ScrW(), ScrH())
+    crosshair:MakePopup()
+    crosshair:SetKeyboardInputEnabled(false)
+    crosshair:SetMouseInputEnabled(false)
+    crosshair:SetCursor("blank")
+    function crosshair:Paint()
+        local mx, my = input.GetCursorPos()
+        DrawCrosshair(mx, my, IsValid(menu) and menu:GetAlpha() / 255 or 1)
+    end
+    crosshair:MoveToFront()
+    menu.layers = { backdrop, crosshair }
+
     function menu:Paint(w, h)
         -- (no blur here: it paints the whole rectangle, which put dark triangles into the cut corners)
         DrawChamfer(0, 0, w, h, S(22), col_frame, col_line_hi)
@@ -578,11 +629,17 @@ local function Open()
         if self.closing then return end
         self.closing = true
         self:SetMouseInputEnabled(false)
+        for _, layer in ipairs(self.layers or {}) do
+            if IsValid(layer) then layer:SetMouseInputEnabled(false) layer:AlphaTo(0, 0.12, 0) end
+        end
         self:AlphaTo(0, 0.12, 0, function() if IsValid(self) then self:Remove() end end)
     end
 
     function menu:OnRemove()
         if hg.GearMenu.Panel == self then hg.GearMenu.Panel = nil end
+        for _, layer in ipairs(self.layers or {}) do
+            if IsValid(layer) then layer:Remove() end
+        end
     end
 
     function menu:Think()
@@ -605,6 +662,12 @@ local function Open()
                 self:Rebuild()
             end
         end
+    end
+
+    local rebuild = menu.Rebuild
+    function menu:Rebuild()
+        rebuild(self)
+        BlankCursor(self)
     end
 
     menu.sig = Signature()
