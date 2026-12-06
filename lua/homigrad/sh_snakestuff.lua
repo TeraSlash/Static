@@ -311,6 +311,8 @@ if CLIENT then
 	end)
 
 	hook.Add("radialOptions","zmeyka_test",function()
+		-- (the snake / worm no longer shows up on the radial menu - the crosshair is the mouse there)
+		do return end
 		if not zmeyka:GetBool() then return end
 
 		if not snakes[lply:UserID()] then startZmeyka(lply:UserID()) end

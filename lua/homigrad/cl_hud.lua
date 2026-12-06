@@ -423,7 +423,7 @@ local function DrawModernRadialCenterText(text, x, y, maxWidth, color)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Static radial menu: chamfered segments, a ticked outer ring and a crosshair that is the mouse.
+-- Static radial menu: chamfered segments, a ticked outer ring, a pointer on top and a crosshair that is the mouse.
 -- Angles are screen degrees (0 = right, clockwise); everything is drawn with convex quads.
 -- ---------------------------------------------------------------------------------------------
 surface.CreateFont("HomigradFontRadialNumber", {
@@ -526,7 +526,7 @@ local function DrawStaticRadialSegment(cx, cy, rIn, rOut, a0, a1, sel, alpha, s)
 	end
 end
 
--- the ticked outer ring and the inner ring
+-- the ticked outer ring, the pointer on top and the inner ring
 local function DrawStaticRadialFrame(cx, cy, rIn, rOut, alpha, s)
 	draw.NoTexture()
 	local ringR = rOut + 70 * s
@@ -543,6 +543,15 @@ local function DrawStaticRadialFrame(cx, cy, rIn, rOut, alpha, s)
 		RadialLine(x0, y0, x1, y1, math.max(1, (major and 2.4 or 1.4) * s))
 	end
 
+	-- pointer on top
+	local t = radialTri
+	t[1].x, t[1].y = cx - 26 * s, cy - ringR - 58 * s
+	t[2].x, t[2].y = cx + 26 * s, cy - ringR - 58 * s
+	t[3].x, t[3].y = cx, cy - ringR - 6 * s
+	surface.SetDrawColor(255, 255, 255, 255 * alpha)
+	surface.DrawPoly(t)
+	t[1].x, t[1].y, t[3].x, t[3].y = t[3].x, t[3].y, t[1].x, t[1].y
+	surface.DrawPoly(t)
 end
 
 -- the crosshair is the mouse: a small cross with a diamond, drawn where the cursor is
