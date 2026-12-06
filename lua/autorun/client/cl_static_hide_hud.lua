@@ -21,75 +21,10 @@ hg.HudHidden = false
 local hudHidden = false
 function hg.IsHudHidden() return hudHidden end
 
-local function Clip()
-    render.SetScissorRect(0, 0, 0, 0, true)
-end
+local clipped = false
 
 local function Unclip()
     render.SetScissorRect(0, 0, 0, 0, false)
-end
-
--- the notices the game draws by itself unless a hook says no
-local HIDDEN_NOTICES = {
-    DrawDeathNotice = true,
-    HUDDrawPickupHistory = true,
-    HUDDrawTargetID = true,
-    HUDWeaponPickedUp = true,
-    HUDItemPickedUp = true,
-    HUDAmmoPickedUp = true,
-}
-
-local clipped = false
-
-local function StartClip()
-    if not hudHidden then return end
-    clipped = true
-    Clip()
-end
-
-local function EndClip()
-    if not clipped then return end
-    clipped = false
-    Unclip()
-end
-
--- the clip starts right before the HUD is painted ...
-hook.Add("PreDrawHUD", "Static_HideHud_Start", StartClip)
-
--- ... and ends right after it: the game's own PostDrawHUD runs after every PostDrawHUD hook
--- (derma panels - menus - are painted afterwards and stay visible)
-local function WrapGamemode()
-    local gm = GAMEMODE or (gmod and gmod.GetGamemode and gmod.GetGamemode())
-    if not gm or gm.StaticHudWrapped then return end
-    gm.StaticHudWrapped = true
-
-    local original = gm.PostDrawHUD
-    gm.PostDrawHUD = function(self, ...)
-        EndClip()
-        if original then return original(self, ...) end
-    end
-end
-WrapGamemode()
-hook.Add("InitPostEntity", "Static_HideHud_WrapGamemode", WrapGamemode)
-hook.Add("OnReloaded", "Static_HideHud_WrapGamemode", WrapGamemode)
-
--- safety nets: the clip can never survive into the 3D rendering or the next frame
-hook.Add("PreRender", "Static_HideHud_Safety", EndClip)
-hook.Add("DrawOverlay", "Static_HideHud_Safety", EndClip)
-hook.Add("Think", "Static_HideHud_Safety", EndClip)
-
--- the default HUD elements
-hook.Add("HUDShouldDraw", "Static_HideHud_Elements", function(name)
-    if not hudHidden then return end
-    -- (CHudGMod is what makes the game run HUDPaint / HUDPaintBackground / PostDrawHUD - it must stay on)
-    if name == "CHudGMod" then return end
-    return false
-end)
-
-for name in pairs(HIDDEN_NOTICES) do
-    hook.Add(name, "Static_HideHud_Notices", function()
-        if hudHidden then return false end
-    end)
 end
 
 local function SetHudHidden(hidden)
@@ -114,11 +49,91 @@ concommand.Add("static_hud", function(_, _, args)
     SetHudHidden(value == 0)
 end)
 
--- print the lean values: run it with the HUD shown and again with it hidden, while holding a lean key
+-- prints the lean values twice a second for 8 seconds: run it, then HOLD a lean key (and try it with the HUD shown
+-- and again with it hidden)
 concommand.Add("static_hud_debug", function()
-    local ply = LocalPlayer()
-    print(("[HUD] hidden=%s  ply.lean=%s  ply.leanBase=%s  lean_lerp=%s  leanin hook=%s  KeyDown(ALT1)=%s  KeyDown(ALT2)=%s"):format(
-        tostring(hudHidden), tostring(ply.lean), tostring(ply.leanBase), tostring(lean_lerp),
-        tostring(hook.GetTable().HUDPaint and hook.GetTable().HUDPaint.leanin ~= nil),
-        tostring(ply:KeyDown(IN_ALT1)), tostring(ply:KeyDown(IN_ALT2))))
+    timer.Remove("Static_HudDebug")
+    local left = 16
+    timer.Create("Static_HudDebug", 0.5, 16, function()
+        local ply = LocalPlayer()
+        left = left - 1
+        print(("[HUD] hidden=%s  ply.lean=%.3f  lean_lerp=%.3f  KeyDown(ALT1)=%s  KeyDown(ALT2)=%s"):format(
+            tostring(hudHidden), tonumber(ply.lean) or 0, tonumber(lean_lerp) or 0,
+            tostring(ply:KeyDown(IN_ALT1)), tostring(ply:KeyDown(IN_ALT2))))
+    end)
+    print("[HUD] debug started: hold a lean key now")
 end)
+
+-- ---------------------------------------------------------------------------------------------
+-- the hooks (set up last and guarded: the commands above must exist whatever happens here)
+-- ---------------------------------------------------------------------------------------------
+local ok, err = pcall(function()
+    local function Clip()
+        render.SetScissorRect(0, 0, 0, 0, true)
+    end
+
+    -- the notices the game draws by itself unless a hook says no
+    local HIDDEN_NOTICES = {
+        DrawDeathNotice = true,
+        HUDDrawPickupHistory = true,
+        HUDDrawTargetID = true,
+        HUDWeaponPickedUp = true,
+        HUDItemPickedUp = true,
+        HUDAmmoPickedUp = true,
+    }
+
+    local function StartClip()
+        if not hudHidden then return end
+        clipped = true
+        Clip()
+    end
+
+    local function EndClip()
+        if not clipped then return end
+        clipped = false
+        Unclip()
+    end
+
+    -- the clip starts right before the HUD is painted ...
+    hook.Add("PreDrawHUD", "Static_HideHud_Start", StartClip)
+
+    -- ... and ends right after it: the game's own PostDrawHUD runs after every PostDrawHUD hook
+    -- (derma panels - menus - are painted afterwards and stay visible)
+    local function WrapGamemode()
+        local gm = GAMEMODE or (gmod and gmod.GetGamemode and gmod.GetGamemode())
+        if not gm or gm.StaticHudWrapped then return end
+        gm.StaticHudWrapped = true
+
+        local original = gm.PostDrawHUD
+        gm.PostDrawHUD = function(self, ...)
+            EndClip()
+            if original then return original(self, ...) end
+        end
+    end
+    WrapGamemode()
+    hook.Add("InitPostEntity", "Static_HideHud_WrapGamemode", WrapGamemode)
+    hook.Add("OnReloaded", "Static_HideHud_WrapGamemode", WrapGamemode)
+
+    -- safety nets: the clip can never survive into the 3D rendering or the next frame
+    hook.Add("PreRender", "Static_HideHud_Safety", EndClip)
+    hook.Add("DrawOverlay", "Static_HideHud_Safety", EndClip)
+    hook.Add("Think", "Static_HideHud_Safety", EndClip)
+
+    -- the default HUD elements
+    hook.Add("HUDShouldDraw", "Static_HideHud_Elements", function(name)
+        if not hudHidden then return end
+        -- (CHudGMod is what makes the game run HUDPaint / HUDPaintBackground / PostDrawHUD - it must stay on)
+        if name == "CHudGMod" then return end
+        return false
+    end)
+
+    for name in pairs(HIDDEN_NOTICES) do
+        hook.Add(name, "Static_HideHud_Notices", function()
+            if hudHidden then return false end
+        end)
+    end
+
+end)
+if not ok then
+    MsgC(Color(255, 120, 120), "[HUD] setup error: " .. tostring(err) .. "\n")
+end
