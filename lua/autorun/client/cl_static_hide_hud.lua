@@ -49,7 +49,12 @@ if not hg.HudHookCallOriginal then
         end
 
         if name == "HUDShouldDraw" then
-            hg.HudHookCallOriginal(name, gm, ...) -- (the hooks still run)
+            local element = ...
+            local result = hg.HudHookCallOriginal(name, gm, ...) -- (the hooks still run)
+            -- CHudGMod is the element that makes the game run HUDPaint / HUDPaintBackground / PostDrawHUD at all: if it
+            -- is switched off those hooks stop running, and with them everything that lives in them (leaning,
+            -- tilting while ragdolled ...). Their drawing is clipped away instead (see above).
+            if element == "CHudGMod" then return result end
             return false
         end
 
