@@ -4,15 +4,22 @@
 --   static_hud 0 / 1   hide / show      (1 = HUD visible, the default)
 -- Menus (derma panels such as the esc menu, the appearance menu or the autopsy report) are not part of the HUD
 -- and stay as they are. The HUD is back after every map change / reconnect.
+--
+-- Nothing is switched off: the HUD hooks keep RUNNING (leaning, tilting while ragdolled, the wound prompt and other
+-- game logic live inside HUD hooks), they just cannot draw - everything they paint is clipped away.
 
 hg = hg or {}
 hg.HudHidden = false
 
--- the events that draw the HUD: while it is hidden they simply do not run
-local HIDDEN_EVENTS = {
+-- the events that draw the HUD: while it is hidden they run clipped
+local CLIPPED_EVENTS = {
     HUDPaint = true,
     HUDPaintBackground = true,
     PostDrawHUD = true,
+}
+
+-- the notices the game draws by itself unless a hook says no: after the hooks ran, the answer is "no"
+local HIDDEN_NOTICES = {
     DrawDeathNotice = true,
     HUDDrawPickupHistory = true,
     HUDDrawTargetID = true,
@@ -21,21 +28,43 @@ local HIDDEN_EVENTS = {
     HUDAmmoPickedUp = true,
 }
 
+local function Unclip()
+    render.SetScissorRect(0, 0, 0, 0, false)
+end
+
 -- hook.Call is what the engine runs for all of them (a lua refresh must not wrap it twice)
 if not hg.HudHookCallOriginal then
     hg.HudHookCallOriginal = hook.Call
 
     hook.Call = function(name, gm, ...)
-        if hg.HudHidden then
-            if name == "HUDShouldDraw" then return false end
-            if HIDDEN_EVENTS[name] then return end
+        if not hg.HudHidden then return hg.HudHookCallOriginal(name, gm, ...) end
+
+        if CLIPPED_EVENTS[name] then
+            -- an empty clip rectangle: every draw call of the hooks lands outside it
+            render.SetScissorRect(0, 0, 0, 0, true)
+            local ok, a, b, c = pcall(hg.HudHookCallOriginal, name, gm, ...)
+            Unclip()
+            if not ok then error(a, 0) end
+            return a, b, c
         end
+
+        if name == "HUDShouldDraw" then
+            hg.HudHookCallOriginal(name, gm, ...) -- (the hooks still run)
+            return false
+        end
+
+        if HIDDEN_NOTICES[name] then
+            hg.HudHookCallOriginal(name, gm, ...)
+            return false
+        end
+
         return hg.HudHookCallOriginal(name, gm, ...)
     end
 end
 
 local function SetHudHidden(hidden)
     hg.HudHidden = hidden and true or false
+    if not hg.HudHidden then Unclip() end
     print("[HUD] " .. (hg.HudHidden and "hidden" or "shown") .. " (static_togglehud)")
 end
 
