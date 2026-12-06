@@ -13,13 +13,13 @@
 -- the game run the HUDPaint hooks at all.
 
 hg = hg or {}
-hg.HudHidden = false
 
--- (an older version of this file replaced hook.Call - after a lua refresh put the original back)
-if hg.HudHookCallOriginal then
-    hook.Call = hg.HudHookCallOriginal
-    hg.HudHookCallOriginal = nil
-end
+-- (an older version of this file replaced hook.Call, and that old wrapper can still be in the hook chain after a lua
+-- refresh - ULib wraps hook.Call as well. It only does something while hg.HudHidden is true and passes everything
+-- straight through while it is false, so hg.HudHidden now stays false for good and the real state is kept here.)
+hg.HudHidden = false
+local hudHidden = false
+function hg.IsHudHidden() return hudHidden end
 
 local function Clip()
     render.SetScissorRect(0, 0, 0, 0, true)
@@ -42,7 +42,7 @@ local HIDDEN_NOTICES = {
 local clipped = false
 
 local function StartClip()
-    if not hg.HudHidden then return end
+    if not hudHidden then return end
     clipped = true
     Clip()
 end
@@ -80,7 +80,7 @@ hook.Add("Think", "Static_HideHud_Safety", EndClip)
 
 -- the default HUD elements
 hook.Add("HUDShouldDraw", "Static_HideHud_Elements", function(name)
-    if not hg.HudHidden then return end
+    if not hudHidden then return end
     -- (CHudGMod is what makes the game run HUDPaint / HUDPaintBackground / PostDrawHUD - it must stay on)
     if name == "CHudGMod" then return end
     return false
@@ -88,27 +88,27 @@ end)
 
 for name in pairs(HIDDEN_NOTICES) do
     hook.Add(name, "Static_HideHud_Notices", function()
-        if hg.HudHidden then return false end
+        if hudHidden then return false end
     end)
 end
 
 local function SetHudHidden(hidden)
-    hg.HudHidden = hidden and true or false
-    if not hg.HudHidden then
+    hudHidden = hidden and true or false
+    if not hudHidden then
         clipped = false
         Unclip()
     end
-    print("[HUD] " .. (hg.HudHidden and "hidden" or "shown") .. " (static_togglehud)")
+    print("[HUD] " .. (hudHidden and "hidden" or "shown") .. " (static_togglehud)")
 end
 
 concommand.Add("static_togglehud", function()
-    SetHudHidden(not hg.HudHidden)
+    SetHudHidden(not hudHidden)
 end)
 
 concommand.Add("static_hud", function(_, _, args)
     local value = tonumber(args[1])
     if value == nil then
-        print("[HUD] static_hud 1 = show, 0 = hide (now " .. (hg.HudHidden and "hidden" or "shown") .. ")")
+        print("[HUD] static_hud 1 = show, 0 = hide (now " .. (hudHidden and "hidden" or "shown") .. ")")
         return
     end
     SetHudHidden(value == 0)
@@ -118,7 +118,7 @@ end)
 concommand.Add("static_hud_debug", function()
     local ply = LocalPlayer()
     print(("[HUD] hidden=%s  ply.lean=%s  ply.leanBase=%s  lean_lerp=%s  leanin hook=%s  KeyDown(ALT1)=%s  KeyDown(ALT2)=%s"):format(
-        tostring(hg.HudHidden), tostring(ply.lean), tostring(ply.leanBase), tostring(lean_lerp),
+        tostring(hudHidden), tostring(ply.lean), tostring(ply.leanBase), tostring(lean_lerp),
         tostring(hook.GetTable().HUDPaint and hook.GetTable().HUDPaint.leanin ~= nil),
         tostring(ply:KeyDown(IN_ALT1)), tostring(ply:KeyDown(IN_ALT2))))
 end)
