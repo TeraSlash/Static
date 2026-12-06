@@ -242,9 +242,9 @@ local oldRadialTextColor = Color(245, 245, 245, 255)
 local oldRadialIconSizeMul = 0.05
 local oldRadialTextRadiusMul = 0.76
 local oldRadialLabelGap = 0.008
-local radialModernRadiusMul = 0.215
-local radialModernInnerRadiusMul = 0.84
-local radialModernIconSizeMul = 0.09
+local radialModernRadiusMul = 0.28
+local radialModernInnerRadiusMul = 0.52
+local radialModernIconSizeMul = 0.075
 local radialModernHudScaleStrength = 0.3
 local radialCenterTextWidthMul = 1.62
 local radialCenterTextScaleMin = 0.5
@@ -420,6 +420,148 @@ local function DrawModernRadialCenterText(text, x, y, maxWidth, color)
 	cam.PushModelMatrix(matrix, true)
 	draw.SimpleText(text, "HomigradFontRadialCenter", 0, 0, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 	cam.PopModelMatrix()
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Static radial menu: eight-ish chamfered segments, a ticked outer ring, a pointer on top and a hub.
+-- Angles are screen degrees (0 = right, clockwise); everything is drawn with convex quads.
+-- ---------------------------------------------------------------------------------------------
+surface.CreateFont("HomigradFontRadialNumber", {
+	font = font(),
+	size = ScreenScale(6),
+	weight = 800,
+	outline = false
+})
+
+local radialQuad = {{x = 0, y = 0}, {x = 0, y = 0}, {x = 0, y = 0}, {x = 0, y = 0}}
+local radialTri = {{x = 0, y = 0}, {x = 0, y = 0}, {x = 0, y = 0}}
+
+local function RadialPoint(cx, cy, r, deg)
+	local a = math.rad(deg)
+	return cx + math.cos(a) * r, cy + math.sin(a) * r
+end
+
+-- (the winding of DrawPoly matters, so every shape is drawn both ways round)
+local function RadialQuad(x1, y1, x2, y2, x3, y3, x4, y4)
+	local q = radialQuad
+	q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y, q[4].x, q[4].y = x1, y1, x2, y2, x3, y3, x4, y4
+	surface.DrawPoly(q)
+	q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y, q[4].x, q[4].y = x4, y4, x3, y3, x2, y2, x1, y1
+	surface.DrawPoly(q)
+end
+
+local function RadialLine(x1, y1, x2, y2, th)
+	local dx, dy = x2 - x1, y2 - y1
+	local len = math.sqrt(dx * dx + dy * dy)
+	if len < 0.01 then return end
+	local nx, ny = -dy / len * th * 0.5, dx / len * th * 0.5
+	RadialQuad(x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny)
+end
+
+local RADIAL_ARC_STEPS = 8
+local radialIn, radialOut = {}, {}
+
+-- one segment: filled, outlined, with a thin accent arc inside its outer edge
+local function DrawStaticRadialSegment(cx, cy, rIn, rOut, a0, a1, sel, alpha, s)
+	local cut = 14 * s
+	local caIn, caOut = math.deg(cut / rIn), math.deg(cut / rOut)
+	local K = RADIAL_ARC_STEPS
+	local n = K + 3
+
+	-- the two paths (inner and outer) with the chamfered corners at their ends
+	for i = 1, n do
+		local ix, iy, ox, oy
+		if i == 1 then
+			ix, iy = RadialPoint(cx, cy, rIn + cut, a0)
+			ox, oy = RadialPoint(cx, cy, rOut - cut, a0)
+		elseif i == n then
+			ix, iy = RadialPoint(cx, cy, rIn + cut, a1)
+			ox, oy = RadialPoint(cx, cy, rOut - cut, a1)
+		else
+			local f = (i - 2) / K
+			ix, iy = RadialPoint(cx, cy, rIn, Lerp(f, a0 + caIn, a1 - caIn))
+			ox, oy = RadialPoint(cx, cy, rOut, Lerp(f, a0 + caOut, a1 - caOut))
+		end
+		local pi, po = radialIn[i], radialOut[i]
+		if not pi then pi = {}; radialIn[i] = pi end
+		if not po then po = {}; radialOut[i] = po end
+		pi[1], pi[2], po[1], po[2] = ix, iy, ox, oy
+	end
+
+	draw.NoTexture()
+
+	-- fill (dark base so the icons read on any map, a white wash on top that grows when hovered)
+	surface.SetDrawColor(0, 0, 0, 170 * alpha)
+	for i = 1, n - 1 do
+		local a, b, c, d = radialIn[i], radialOut[i], radialOut[i + 1], radialIn[i + 1]
+		RadialQuad(a[1], a[2], b[1], b[2], c[1], c[2], d[1], d[2])
+	end
+	surface.SetDrawColor(255, 255, 255, Lerp(sel, 12, 52) * alpha)
+	for i = 1, n - 1 do
+		local a, b, c, d = radialIn[i], radialOut[i], radialOut[i + 1], radialIn[i + 1]
+		RadialQuad(a[1], a[2], b[1], b[2], c[1], c[2], d[1], d[2])
+	end
+
+	-- outline
+	local th = math.max(1.5, Lerp(sel, 2.2, 3.6) * s)
+	surface.SetDrawColor(255, 255, 255, Lerp(sel, 190, 255) * alpha)
+	for i = 1, n - 1 do
+		RadialLine(radialIn[i][1], radialIn[i][2], radialIn[i + 1][1], radialIn[i + 1][2], th)
+		RadialLine(radialOut[i][1], radialOut[i][2], radialOut[i + 1][1], radialOut[i + 1][2], th)
+	end
+	RadialLine(radialIn[1][1], radialIn[1][2], radialOut[1][1], radialOut[1][2], th)
+	RadialLine(radialIn[n][1], radialIn[n][2], radialOut[n][1], radialOut[n][2], th)
+
+	-- accent arc just inside the outer edge
+	local arcSpan = math.deg(40 * s / rOut)
+	local arcR = rOut - 26 * s
+	if a1 - a0 > arcSpan * 2 + 1 then
+		surface.SetDrawColor(255, 255, 255, Lerp(sel, 90, 230) * alpha)
+		local px, py = RadialPoint(cx, cy, arcR, a0 + arcSpan)
+		for i = 1, K do
+			local x, y = RadialPoint(cx, cy, arcR, Lerp(i / K, a0 + arcSpan, a1 - arcSpan))
+			RadialLine(px, py, x, y, math.max(1, 1.8 * s))
+			px, py = x, y
+		end
+	end
+end
+
+-- the ticked outer ring, the pointer on top, the inner ring and (when nothing is hovered) the hub mark
+local function DrawStaticRadialFrame(cx, cy, rIn, rOut, alpha, s, hubAlpha)
+	draw.NoTexture()
+	local ringR = rOut + 70 * s
+
+	DrawCircleRing(cx, cy, ringR - math.max(1, 1.2 * s), ringR, radialDrawSegments, Color(255, 255, 255, 140 * alpha))
+	DrawCircleRing(cx, cy, rIn - 24 * s - math.max(1, 1.2 * s), rIn - 24 * s, radialDrawSegments, Color(255, 255, 255, 120 * alpha))
+
+	for i = 0, 119 do
+		local major = i % 5 == 0
+		local deg = i * 3 - 90
+		local x0, y0 = RadialPoint(cx, cy, ringR, deg)
+		local x1, y1 = RadialPoint(cx, cy, ringR + (major and 26 or 12) * s, deg)
+		surface.SetDrawColor(255, 255, 255, (major and 175 or 70) * alpha)
+		RadialLine(x0, y0, x1, y1, math.max(1, (major and 2.4 or 1.4) * s))
+	end
+
+	-- pointer on top
+	local t = radialTri
+	t[1].x, t[1].y = cx - 26 * s, cy - ringR - 58 * s
+	t[2].x, t[2].y = cx + 26 * s, cy - ringR - 58 * s
+	t[3].x, t[3].y = cx, cy - ringR - 6 * s
+	surface.SetDrawColor(255, 255, 255, 255 * alpha)
+	surface.DrawPoly(t)
+	t[1].x, t[1].y, t[3].x, t[3].y = t[3].x, t[3].y, t[1].x, t[1].y
+	surface.DrawPoly(t)
+
+	-- hub: crosshair and a small diamond while there is no text in the middle
+	if hubAlpha > 0.01 then
+		surface.SetDrawColor(255, 255, 255, 230 * alpha * hubAlpha)
+		for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+			RadialLine(cx + d[1] * 26 * s, cy + d[2] * 26 * s, cx + d[1] * 60 * s, cy + d[2] * 60 * s, math.max(1.5, 3 * s))
+		end
+		local r = 9 * s
+		RadialQuad(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy)
+	end
 end
 
 local function CreateRadialMenu(options_arg, bAutoClose)
@@ -622,9 +764,10 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 		local innerRadius = outerRadius * radialModernInnerRadiusMul
 		local slotOrbit = (outerRadius + innerRadius) * 0.5
 		local iconSizeBase = scrH * radialModernIconSizeMul * modernHudScale * viewLerp
-		local hoverBand = iconSizeBase * 0.85
+		local unit = outerRadius / 640 -- the menu was drawn on 640 units: line widths and decorations follow it
 
-		isMouseOnRadial = optionCount > 0 and distance >= (slotOrbit - hoverBand) and distance <= (slotOrbit + hoverBand)
+		-- the whole segment ring is the button
+		isMouseOnRadial = optionCount > 0 and distance >= innerRadius and distance <= outerRadius
 		isMouseIntersecting = false
 		current_option_select = 1
 
@@ -646,9 +789,7 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 		surface.SetDrawColor(0, 0, 0, radialBackgroundColor.a * viewLerp * 0.85)
 		surface.DrawRect(0, 0, w, h)
 
-		DrawFilledCircle(centerX, centerY, outerRadius, radialDrawSegments, Color(radialRingColor.r, radialRingColor.g, radialRingColor.b, radialRingColor.a * viewLerp))
-		DrawCircleRing(centerX, centerY, outerRadius, outerRadius + ScrH() * 0.0016 * viewLerp, radialDrawSegments, Color(radialOutlineColor.r, radialOutlineColor.g, radialOutlineColor.b, radialOutlineColor.a * viewLerp))
-		DrawCircleRing(centerX, centerY, innerRadius - ScrH() * 0.0016 * viewLerp, innerRadius, radialDrawSegments, Color(radialOutlineColor.r, radialOutlineColor.g, radialOutlineColor.b, radialOutlineColor.a * viewLerp))
+		DrawStaticRadialFrame(centerX, centerY, innerRadius, outerRadius, viewLerp, unit, 1 - radialCenterTextAlpha)
 
 		local hoveredText = nil
 
@@ -663,6 +804,12 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 			local slotX = centerX + math.cos(angleRad) * slotOrbit
 			local slotY = centerY + math.sin(angleRad) * slotOrbit
 			local slotScale = 1 + optionSelected[index] * 0.12
+
+			-- the segment itself (a small gap between neighbours), then its number, then the icon on top
+			local gap = math.min(3.2, partDeg * 0.2)
+			DrawStaticRadialSegment(centerX, centerY, innerRadius, outerRadius, angleDeg - partDeg * 0.5 + gap * 0.5, angleDeg + partDeg * 0.5 - gap * 0.5, optionSelected[index], viewLerp, unit)
+			local numX, numY = RadialPoint(centerX, centerY, innerRadius + 34 * unit, angleDeg)
+			draw.SimpleText(string.format("%02d", index), "HomigradFontRadialNumber", numX, numY, Color(255, 255, 255, Lerp(optionSelected[index], 110, 240) * viewLerp), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 
 			local icon = GetRadialIcon(option)
 			local iconSize = iconSizeBase * slotScale
