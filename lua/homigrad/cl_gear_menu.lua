@@ -115,12 +115,14 @@ local function GetEquipment()
     local ply = LocalPlayer()
     local out = {}
 
-    for placement, att in pairs(ply:GetNetVar("Armor", {}) or {}) do
-        if att and hg.armorNames and hg.armorNames[att] then
+    local worn = ply:GetNetVar("Armor", {})
+    if not istable(worn) or table.Count(worn) == 0 then worn = ply.armors end
+    for placement, att in pairs(istable(worn) and worn or {}) do
+        if isstring(att) and att ~= "" then
             local data = hg.armor and hg.armor[placement] and hg.armor[placement][att]
             out[#out + 1] = {
                 key = att,
-                name = hg.armorNames[att],
+                name = (hg.armorNames and hg.armorNames[att]) or string.NiceName(att),
                 slot = string.upper(tostring(placement)),
                 protection = data and data.protection or 0,
                 mass = data and data.mass or 1,
@@ -229,16 +231,17 @@ local function AddEquipmentRow(scroll, index, item)
 
         Text(string.format("%02d", index), "ZC_Gear_Num", S(22), h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
+        -- (the item's own icon when it has one - nothing drawn up for the ones that do not)
         local iconSize = h - S(22)
         local iconX = S(62)
+        local textX = S(64)
         local mat = IconMaterial(item.icon)
         if mat then
             surface.SetDrawColor(255, 255, 255, 235)
             surface.SetMaterial(mat)
             surface.DrawTexturedRect(iconX, (h - iconSize) / 2, iconSize, iconSize)
+            textX = iconX + iconSize + S(14)
         end
-
-        local textX = iconX + iconSize + S(14)
         local rightW = S(210)
         Text(FitText(item.name, "ZC_Gear_Name", w - textX - rightW), "ZC_Gear_Name", textX, h / 2 - S(2), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
         surface.SetDrawColor(255, 255, 255, hov and 255 or 110)
@@ -287,13 +290,7 @@ local function AddAmmoRow(scroll, index, item, menu)
 
         Text(string.format("%02d", index), "ZC_Gear_Num", S(22), h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
-        -- a cartridge outline
-        surface.SetDrawColor(255, 255, 255, 220)
-        local cx = S(80)
-        surface.DrawOutlinedRect(cx - S(6), h / 2 - S(18), S(12), S(24), 1)
-        surface.DrawOutlinedRect(cx - S(8), h / 2 + S(6), S(16), S(10), 1)
-
-        local textX = S(112)
+        local textX = S(64)
         Text(FitText(item.name, "ZC_Gear_Name", w - textX - S(210)), "ZC_Gear_Name", textX, h / 2 - S(2), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
         surface.SetDrawColor(255, 255, 255, hov and 255 or 110)
         surface.DrawRect(textX, h / 2 + S(3), S(46), 2)
@@ -482,14 +479,18 @@ local function Open()
     slider:SetPos(S(22), colH - S(46))
     slider:SetSize(colW - S(44), S(30))
     local dragging = false
-    local function SetFrac(frac)
-        menu.dropCount = math.Round(sliderMin + math.Clamp(frac, 0, 1) * (sliderMax - sliderMin))
+    local TRACK_X0 = S(60)
+    local function TrackX1(w) return w - S(56) end -- (right up to the number)
+    local function SetFrac(self, x)
+        local x0, x1 = TRACK_X0, TrackX1(self:GetWide())
+        local frac = math.Clamp((x - x0) / (x1 - x0), 0, 1)
+        menu.dropCount = math.Round(sliderMin + frac * (sliderMax - sliderMin))
     end
     function slider:OnMousePressed(code)
         if code ~= MOUSE_LEFT then return end
         dragging = true
         self:MouseCapture(true)
-        SetFrac(self:CursorPos() / self:GetWide())
+        SetFrac(self, (self:CursorPos()))
     end
     function slider:OnMouseReleased(code)
         if code ~= MOUSE_LEFT then return end
@@ -497,12 +498,12 @@ local function Open()
         self:MouseCapture(false)
     end
     function slider:OnCursorMoved(x)
-        if dragging then SetFrac(x / self:GetWide()) end
+        if dragging then SetFrac(self, x) end
     end
     function slider:Paint(w, h)
         local frac = (menu.dropCount - sliderMin) / (sliderMax - sliderMin)
         Text("COUNT", "ZC_Gear_Small", 0, h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        local tx0, tx1 = S(56), w - S(120)
+        local tx0, tx1 = TRACK_X0, TrackX1(w)
         surface.SetDrawColor(255, 255, 255, 70)
         surface.DrawRect(tx0, h / 2, tx1 - tx0, 1)
         surface.SetDrawColor(255, 255, 255, 255)
