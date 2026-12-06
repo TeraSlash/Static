@@ -70,13 +70,17 @@ local function DrawChamfer(x, y, w, h, c, fill, line)
         surface.DrawPoly(rev) -- (both windings: a convex poly only shows with the right one)
     end
     if line then
-        -- (an outline on the very edge of a panel gets clipped: draw it one pixel inside, on pixel centres)
-        local lp = Chamfer(x + 0.5, y + 0.5, w - 1, h - 1, c)
+        -- the straight sides are 1 px rectangles (lines on the very edge of a panel get clipped away),
+        -- only the cut corners are lines
         surface.SetDrawColor(line)
-        for i = 1, #lp do
-            local a, b = lp[i], lp[i % #lp + 1]
-            surface.DrawLine(a.x, a.y, b.x, b.y)
-        end
+        surface.DrawRect(x + c, y, w - c * 2, 1)
+        surface.DrawRect(x + c, y + h - 1, w - c * 2, 1)
+        surface.DrawRect(x, y + c, 1, h - c * 2)
+        surface.DrawRect(x + w - 1, y + c, 1, h - c * 2)
+        surface.DrawLine(x + c, y, x, y + c)
+        surface.DrawLine(x + w - c, y, x + w - 1, y + c)
+        surface.DrawLine(x + w - 1, y + h - c, x + w - c, y + h - 1)
+        surface.DrawLine(x, y + h - c, x + c, y + h - 1)
     end
 end
 

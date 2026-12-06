@@ -658,7 +658,8 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 		end
 
 		if useOldRadial or hasMultiButtons then
-			self:SetCursor("arrow")
+			-- the old look keeps the normal mouse arrow; the menus with sub-lists (option[3]) get the crosshair as the mouse too
+			self:SetCursor(useOldRadial and "arrow" or "blank")
 			vecXY.x = x
 			vecXY.y = y
 			local deg = (vecXY:GetNormalized() - vecDown):Angle()
@@ -752,6 +753,10 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 				local col = lply:GetPlayerColor():ToColor()
 				draw.SimpleText(lply:GetPlayerName(),"HomigradFontGigantoNormous",scrW * 0.02 * viewLerp,scrH * 0.04, col, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 				draw.SimpleText( ( (lply.role and lply.role.name) or ""),"HomigradFontGigantoNormous" ,scrW * 0.02 * viewLerp,scrH * 0.095, lply.role and lply.role.color or incoentCol, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			end
+
+			if not useOldRadial then
+				DrawStaticRadialCursor(x + centerX, y + centerY, viewLerp, scrH * radialModernRadiusMul * GetModernRadialHudScale() * viewLerp / 640)
 			end
 
 			return
