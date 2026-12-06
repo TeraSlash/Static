@@ -406,7 +406,9 @@ function META2:IsStimulated()
 	return false
 end
 
+-- panic attacks are removed from the game: nothing adds to them any more (the callers stay as they were)
 function hg.organism.AddPanicAttack(org, amount, silent)
+	if true then return 0 end
 	if not org then return 0 end
 	if hg.organism.IsMentalDisabled() then return org.panicattackadd or 0 end
 	if not isnumber(amount) or amount <= 0 then return org.panicattackadd or 0 end
@@ -655,16 +657,12 @@ hook.Add("Org Think", "Main", function(owner, org, timeValue)
 
 	org.berserk = math.Approach(org.berserk, 0, timeValue / 60)
 	org.noradrenaline = math.Approach(org.noradrenaline, 0, timeValue / 45)
-	local oldPanicAttack = org.panicattack or 0
-	if hg.organism.IsMentalDisabled() then
-		org.panicattackadd = math.Approach(org.panicattackadd or 0, 0, timeValue * 0.1)
-		org.panicattack = math.Approach(oldPanicAttack, 0, timeValue * 0.1)
-		org.panicattackActive = false
-		org.nextPanicHeartRoll = curTime + panicattack_heart_roll_delay
-	else
-		org.panicattackadd = math.Approach(org.panicattackadd or 0, 0, timeValue / panicattack_add_decay_time)
-		org.panicattack = math.Approach(oldPanicAttack, org.panicattackadd or 0, timeValue / ((org.panicattackadd or 0) > oldPanicAttack and panicattack_rise_time or panicattack_decay_time))
-	end
+	-- panic attacks are removed: whatever is left in these values is wiped
+	local oldPanicAttack = 0
+	org.panicattackadd = 0
+	org.panicattack = 0
+	org.panicattackActive = false
+	org.nextPanicHeartRoll = curTime + panicattack_heart_roll_delay
 	local oldSeizureBrain = org.lastSeizureBrain or (org.brain or 0)
 	local lobeDamage = getSeizureLobeDamage(org)
 	local oldSeizureLobeDamage = org.lastSeizureLobeDamage or lobeDamage
@@ -688,29 +686,6 @@ hook.Add("Org Think", "Main", function(owner, org, timeValue)
 		org.noradrenalineActive = true
 	elseif org.noradrenaline <= 0 then
 		org.noradrenalineActive = false
-	end
-
-	if not hg.organism.IsMentalDisabled() then
-		if oldPanicAttack < panicattack_threshold and org.panicattack >= panicattack_threshold and isPly and owner:Alive() then
-			owner:Notify("I can't calm down.", 2, "panicattack_start", 2, nil, Color(255, 140, 140))
-		end
-
-		if org.panicattack >= panicattack_threshold then
-			org.panicattackActive = true
-			org.disorientation = math.max(org.disorientation, 0.6 + panicattack_disorientation * org.panicattack)
-			org.adrenalineAdd = math.Approach(org.adrenalineAdd or 0, math.Remap(org.panicattack, panicattack_threshold, 1, panicattack_adrenaline_add_target * 0.5, panicattack_adrenaline_add_target), timeValue / panicattack_adrenaline_add_rise_time)
-
-			if isPly and curTime >= (org.nextPanicHeartRoll or 0) then
-				org.nextPanicHeartRoll = curTime + panicattack_heart_roll_delay
-				if math.random(100) <= panicattack_heart_roll_chance then
-					org.heartstop = true
-					owner:Notify("My heart just stopped.", 2, "panicattack_heartstop", 2, nil, Color(255, 120, 120))
-				end
-			end
-		else
-			org.panicattackActive = false
-			org.nextPanicHeartRoll = curTime + panicattack_heart_roll_delay
-		end
 	end
 
 	local brainDelta = (org.brain or 0) - oldSeizureBrain

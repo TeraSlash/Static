@@ -73,6 +73,9 @@ local function ClearWounds(ply, org)
     org.arteria = 0
     org.rarmartery, org.larmartery, org.rlegartery, org.llegartery, org.spineartery = 0, 0, 0, 0, 0
 
+    -- (a wound that was added a moment ago still has a send queued that would put the old list back on the clients)
+    if IsValid(ply) then timer.Remove("WoundsSend" .. ply:EntIndex()) end
+
     -- (only touch the tables / talk to the clients when there was something to remove)
     if hadWounds then
         org.wounds = {}
@@ -145,6 +148,17 @@ local function BlowOffLimbs(ply, message)
             pcall(hg.organism.AmputateLimb, ply.organism, limb)
             -- the stumps must not bleed or hurt
             KeepHealedAndCalm(ply)
+            if hg.HealBasicWounds then hg.HealBasicWounds(ply) end
+        end)
+    end
+
+    -- once more after the last limb: the wounds a limb adds are timed up to two seconds ahead and the
+    -- bleeding / pain they cause come after the first heal, so the player would be left hurt and bleeding
+    for _, delay in ipairs({0.8, 1.6, 3, 5}) do
+        timer.Simple(delay, function()
+            if not IsValid(ply) or not ply:Alive() or not ply.Nuggified or not istable(ply.organism) then return end
+            KeepHealedAndCalm(ply)
+            if hg.HealBasicWounds then hg.HealBasicWounds(ply) end
         end)
     end
 
@@ -188,6 +202,11 @@ end
 hook.Add("Org Think", "Static_NuggifiedStayCalm", function(owner, org, timeValue)
     if not owner.Nuggified or not owner:IsPlayer() or not owner:Alive() then return end
     KeepCalm(owner)
+    -- a nugget does not bleed out: new bleeding is stopped as soon as it shows up
+    if (org.bleed or 0) > 0 or (org.internalBleed or 0) > 0 or (org.arteria or 0) > 0
+        or (istable(org.wounds) and #org.wounds > 0) or (istable(org.arterialwounds) and #org.arterialwounds > 0) then
+        ClearWounds(owner, org)
+    end
 end, HOOK_MONITOR_LOW)
 
 -- (the module may not exist yet when this file loads, and a lua refresh replaces it: look again now and then)

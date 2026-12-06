@@ -602,6 +602,61 @@ properties.Add( "nuggify", {
 	end
 } )
 
+properties.Add( "heal_basic_wounds", {
+	MenuLabel = "Heal Basic Wounds",
+	Order = 6,
+	MenuIcon = "icon16/heart.png",
+
+	Filter = check,
+	Action = function( self, ent )
+		self:MsgStart()
+			net.WriteEntity( ent )
+		self:MsgEnd()
+	end,
+	Receive = function( self, length, ply )
+		local ent = net.ReadEntity()
+
+		if ( !self:Filter( ent, ply ) ) then return end
+		ent = hg.RagdollOwner( ent ) or ent
+		if not IsValid( ent ) or not ent:IsPlayer() then return end
+
+		-- bleeding, pain, blood, broken bones - a blown off limb stays blown off (sv_static_heal_tools.lua)
+		if not hg.HealBasicWounds or not hg.HealBasicWounds( ent ) then
+			ply:ChatPrint( "Could not heal " .. ent:Nick() .. " (dead?)." )
+			return
+		end
+
+		print(tostring(ply:Nick() or ply) .." healed the basic wounds of ".. tostring(ent:Nick() or ent))
+	end
+} )
+
+properties.Add( "slit_throat", {
+	MenuLabel = "Slit Throat",
+	Order = 15,
+	MenuIcon = "icon16/cut.png",
+
+	Filter = check,
+	Action = function( self, ent )
+		self:MsgStart()
+			net.WriteEntity( ent )
+		self:MsgEnd()
+	end,
+	Receive = function( self, length, ply )
+		local ent = net.ReadEntity()
+
+		if ( !self:Filter( ent, ply ) ) then return end
+		ent = hg.RagdollOwner( ent ) or ent
+		if not IsValid( ent ) or not ent:IsPlayer() then return end
+
+		if not hg.SlitThroat or not hg.SlitThroat( ent, ply ) then
+			ply:ChatPrint( "Could not slit the throat of " .. ent:Nick() .. " (dead?)." )
+			return
+		end
+
+		print(tostring(ply:Nick() or ply) .." slit the throat of ".. tostring(ent:Nick() or ent))
+	end
+} )
+
 local function doorCheck(self, ent, ply)
     if not ply:IsAdmin() then return false end
     if not IsValid(ent) then return false end

@@ -172,6 +172,8 @@ local WATCHED = {
     break_limb = {text = "Limb broken by %s", harmful = true},
     amputate_limb = {text = "Limb amputated by %s", harmful = true},
     nuggify = {text = "Nuggified by %s", harmful = true},
+    slit_throat = {text = "Throat slit by %s", harmful = true},
+    heal_basic_wounds = {text = "Basic wounds healed by %s"},
     reset_org = {text = "Organism reset by %s"},
     vomit = {text = "Forced to vomit by %s"},
     freeze = {text = "Frozen by %s"},
