@@ -409,53 +409,21 @@ properties.Add( "break_limb", {
 
 		local submenu = option:AddSubMenu()
 
-		local neck = submenu:AddOption("Neck")
-		neck:SetRadio(true)
-		neck:SetChecked(ent.organism.larm > 0)
-		neck:SetIsCheckable(true)
-		neck.OnChecked = function(s, checked) self:BreakLimb(ent, 0) end
+		submenu:AddOption("Neck", function() self:BreakLimb(ent, 0) end)
 
-		local larm = submenu:AddOption("Left Arm")
-		larm:SetRadio(true)
-		larm:SetChecked(ent.organism.larm > 0)
-		larm:SetIsCheckable(true)
-		larm.OnChecked = function(s, checked) self:BreakLimb(ent, 1) end
+		submenu:AddOption("Left Arm", function() self:BreakLimb(ent, 1) end)
 
-		local rarm = submenu:AddOption("Right Arm")
-		rarm:SetRadio(true)
-		rarm:SetChecked(ent.organism.rarm > 0)
-		rarm:SetIsCheckable(true)
-		rarm.OnChecked = function(s, checked) self:BreakLimb(ent, 2) end
+		submenu:AddOption("Right Arm", function() self:BreakLimb(ent, 2) end)
 
-		local lleg = submenu:AddOption("Left Leg")
-		lleg:SetRadio(true)
-		lleg:SetChecked(ent.organism.lleg > 0)
-		lleg:SetIsCheckable(true)
-		lleg.OnChecked = function(s, checked) self:BreakLimb(ent, 3) end
+		submenu:AddOption("Left Leg", function() self:BreakLimb(ent, 3) end)
 
-		local rleg = submenu:AddOption("Right Leg")
-		rleg:SetRadio(true)
-		rleg:SetChecked(ent.organism.rleg > 0)
-		rleg:SetIsCheckable(true)
-		rleg.OnChecked = function(s, checked) self:BreakLimb(ent, 4) end
+		submenu:AddOption("Right Leg", function() self:BreakLimb(ent, 4) end)
 
-		local spine1 = submenu:AddOption("Spine 1")
-		spine1:SetRadio(true)
-		spine1:SetChecked(ent.organism.rleg > 0)
-		spine1:SetIsCheckable(true)
-		spine1.OnChecked = function(s, checked) self:BreakLimb(ent, 5) end
+		submenu:AddOption("Spine 1", function() self:BreakLimb(ent, 5) end)
 
-		local spine2 = submenu:AddOption("Spine 2")
-		spine2:SetRadio(true)
-		spine2:SetChecked(ent.organism.rleg > 0)
-		spine2:SetIsCheckable(true)
-		spine2.OnChecked = function(s, checked) self:BreakLimb(ent, 6) end
+		submenu:AddOption("Spine 2", function() self:BreakLimb(ent, 6) end)
 
-		local spine3 = submenu:AddOption("Spine 3")
-		spine3:SetRadio(true)
-		spine3:SetChecked(ent.organism.rleg > 0)
-		spine3:SetIsCheckable(true)
-		spine3.OnChecked = function(s, checked) self:BreakLimb(ent, 7) end
+		submenu:AddOption("Spine 3", function() self:BreakLimb(ent, 7) end)
 	end,
 
 	BreakLimb = function( self, ent, id )
@@ -504,40 +472,17 @@ properties.Add( "amputate_limb", {
 
 		local submenu = option:AddSubMenu()
 
-		local head = submenu:AddOption("Head")
-		head:SetRadio(true)
-		head:SetChecked(ent.organism.larm > 0)
-		head:SetIsCheckable(true)
-		head.OnChecked = function(s, checked) self:AmputateLimb(ent, 0) end
+		submenu:AddOption("Head", function() self:AmputateLimb(ent, 0) end)
 
-		local larm = submenu:AddOption("Left Arm")
-		larm:SetRadio(true)
-		larm:SetChecked(ent.organism.larm > 0)
-		larm:SetIsCheckable(true)
-		larm.OnChecked = function(s, checked) self:AmputateLimb(ent, 1) end
+		submenu:AddOption("Left Arm", function() self:AmputateLimb(ent, 1) end)
 
-		local rarm = submenu:AddOption("Right Arm")
-		rarm:SetRadio(true)
-		rarm:SetChecked(ent.organism.rarm > 0)
-		rarm:SetIsCheckable(true)
-		rarm.OnChecked = function(s, checked) self:AmputateLimb(ent, 2) end
+		submenu:AddOption("Right Arm", function() self:AmputateLimb(ent, 2) end)
 
-		local lleg = submenu:AddOption("Left Leg")
-		lleg:SetRadio(true)
-		lleg:SetChecked(ent.organism.lleg > 0)
-		lleg:SetIsCheckable(true)
-		lleg.OnChecked = function(s, checked) self:AmputateLimb(ent, 3) end
+		submenu:AddOption("Left Leg", function() self:AmputateLimb(ent, 3) end)
 
-		local rleg = submenu:AddOption("Right Leg")
-		rleg:SetRadio(true)
-		rleg:SetChecked(ent.organism.rleg > 0)
-		rleg:SetIsCheckable(true)
-		rleg.OnChecked = function(s, checked) self:AmputateLimb(ent, 4) end
+		submenu:AddOption("Right Leg", function() self:AmputateLimb(ent, 4) end)
 
-		local torso = submenu:AddOption("Amputate Torso")
-		torso:SetRadio(true)
-		torso:SetIsCheckable(true)
-		torso.OnChecked = function(s, checked) self:AmputateLimb(ent, 5) end
+		submenu:AddOption("Amputate Torso", function() self:AmputateLimb(ent, 5) end)
 	end,
 
 	AmputateLimb = function( self, ent, id )
