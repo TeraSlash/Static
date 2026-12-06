@@ -177,6 +177,15 @@ local broken_limb = {
 	"I don't see any open fracture, but I feel like I broke something",
 }
 
+local amputated_limb = {
+	"My... my leg. It's gone. It's GONE.",
+	"I can't feel it. I can't feel it because it isn't there.",
+	"Don't look down. Don't look down.",
+	"Stop the bleeding. Stop the bleeding. Stop the bleeding.",
+	"It's just... not there anymore.",
+	"I need to stay awake. I need to stay awake.",
+}
+
 local dislocated_limb = {
 	"Yeah that shouldn't be bending like that.",
 	"I have to get this bone back in.",
@@ -374,8 +383,11 @@ local function get_status_message(ply)
 		org.just_damaged_bone = nil
 	end
 	
-	local broken_notify = (org.rarm == 1) or (org.larm == 1) or (org.rleg == 1) or (org.lleg == 1)
-	local dislocated_notify = (org.rarm == 0.5) or (org.larm == 0.5) or (org.rleg == 0.5) or (org.lleg == 0.5)
+	-- (a limb that is blown off has its bone at "1" too - it is gone, not broken)
+	local broken_notify = (org.rarm == 1 and not org.rarmamputated) or (org.larm == 1 and not org.larmamputated) or (org.rleg == 1 and not org.rlegamputated) or (org.lleg == 1 and not org.llegamputated)
+	local dislocated_notify = (org.rarm == 0.5 and not org.rarmamputated) or (org.larm == 0.5 and not org.larmamputated) or (org.rleg == 0.5 and not org.rlegamputated) or (org.lleg == 0.5 and not org.llegamputated)
+	local amputated_notify = org.rarmamputated or org.larmamputated or org.rlegamputated or org.llegamputated
+	local limb_list = broken_notify and broken_limb or (dislocated_notify and dislocated_limb) or (amputated_notify and amputated_limb) or dislocated_limb
 	local after_unconscious_notify = org.after_otrub
 
 	if not isnumber(pain) then return "" end
@@ -396,11 +408,11 @@ local function get_status_message(ply)
 
 	if (blood < 3100) or (pain > 75) or (broken_dislocated) or (broken_notify) or (dislocated_notify) then
 		if pain > 75 and (broken_dislocated) then
-			most_wanted_phraselist = math.random(2) == 1 and audible_pain or (broken_notify and broken_limb or dislocated_limb)
+			most_wanted_phraselist = math.random(2) == 1 and audible_pain or limb_list
 		elseif pain > 75 then
 			most_wanted_phraselist = audible_pain
 		elseif broken_dislocated then
-			most_wanted_phraselist = (broken_notify and broken_limb or dislocated_limb)
+			most_wanted_phraselist = limb_list
 		end
 
 		if pain > 100 then
@@ -409,9 +421,9 @@ local function get_status_message(ply)
 
 		if not most_wanted_phraselist then
 			if (broken_dislocated_notify) and (blood < 3100) then
-				most_wanted_phraselist = blood < 2900 and (near_death_poetic) or (math.random(2) == 1 and (broken_notify and broken_limb or dislocated_limb) or near_death_poetic)
+				most_wanted_phraselist = blood < 2900 and (near_death_poetic) or (math.random(2) == 1 and limb_list or near_death_poetic)
 			--elseif(broken_dislocated_notify)then
-				--most_wanted_phraselist = (broken_notify and broken_limb or dislocated_limb)
+				--most_wanted_phraselist = limb_list
 			elseif(blood < 3100)then
 				most_wanted_phraselist = near_death_poetic
 			end

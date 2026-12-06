@@ -185,5 +185,10 @@ hook.Add("OnAmputateLimb", "Static_LimbBlownOffMessage", function(org, ent, limb
     if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return end
 
     -- (one message per limb, shown at once)
-    ply:Notify("Your " .. name .. " was blown off.", 1, "limb_blown_off_" .. limb, 0, nil, Color(255, 120, 120))
+    local msg = "Your " .. name .. " was blown off."
+    if ply.Thought then
+        ply:Thought(msg, 1, "limb_blown_off_" .. limb, 0, Color(255, 120, 120))
+    else
+        ply:Notify(msg, 1, "limb_blown_off_" .. limb, 0, nil, Color(255, 120, 120))
+    end
 end)
