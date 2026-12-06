@@ -513,7 +513,9 @@ properties.Add( "amputate_limb", {
 		elseif limb == 4 then
 			hg.organism.AmputateLimb(ent.organism, "rleg")
 		elseif limb == 5 then
-			hg.AmputateTorso(ent, VectorRand(-250, 250), false)
+			if not (ent.organism and ent.organism.torsoamputated) then
+				hg.AmputateTorso(ent, VectorRand(-250, 250), false)
+			end
 		end
 	end
 } )

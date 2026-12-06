@@ -290,6 +290,7 @@ local sounds = {
 local ents_Create = ents.Create
 function hg.organism.AmputateLimb(org, limb)
 	if org[limb.."amputated"] == nil then return end
+	if org[limb.."amputated"] then return end -- already blown off
 
 	local owner = org.owner
 	local ply = owner
