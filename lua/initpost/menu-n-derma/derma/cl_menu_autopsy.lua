@@ -399,12 +399,12 @@ local function DrawEmpty(w, h)
     Text("Your autopsy report will appear here after you die.", "ZC_AR_Meta", w / 2, h / 2 + S(24), col_dim, TEXT_ALIGN_CENTER)
 end
 
-local function DrawReport(w, h, report)
+local function DrawReport(w, h, report, panel)
     -- ---- header ----
     Text("AUTOPSY REPORT", "ZC_AR_Title", 0, S(4), col_text)
-    Text("POST MORTEM EXAMINATION", "ZC_AR_Sub", S(3), S(60), col_label)
+    Text("POST MORTEM EXAMINATION", "ZC_AR_Sub", 0, S(52), col_label) -- right under the title, same left edge as the "A"
 
-    local metaY = S(92)
+    local metaY = S(80)
     local metaX = 0
     local meta = {
         {"SUBJECT", report.subject or "Unknown"},
@@ -427,7 +427,9 @@ local function DrawReport(w, h, report)
     local stampW, stampH = S(210), S(52)
     local sx, sy = w - stampW - S(10), S(48)
     local m = Matrix()
-    m:Translate(Vector(sx + stampW / 2, sy + stampH / 2, 0))
+    -- (a model matrix ignores the panel's position on the screen: add it, or the stamp lands off screen)
+    local px, py = panel:LocalToScreen(0, 0)
+    m:Translate(Vector(px + sx + stampW / 2, py + sy + stampH / 2, 0))
     m:Rotate(Angle(0, -6, 0))
     m:Translate(Vector(-(sx + stampW / 2), -(sy + stampH / 2), 0))
     cam.PushModelMatrix(m, true)
@@ -435,11 +437,11 @@ local function DrawReport(w, h, report)
     Text("DECEASED", "ZC_AR_Stamp", sx + stampW / 2, sy + stampH / 2, col_stamp, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     cam.PopModelMatrix()
 
-    Box(0, S(124), w, 1, col_line)
+    Box(0, S(132), w, 1, col_line)
 
     -- ---- figure column ----
     local leftW = S(380)
-    local bodyTop = S(146)
+    local bodyTop = S(152)
     local sevByZone = {}
     for _, f in ipairs(report.findings or {}) do
         sevByZone[f.zone] = math.max(sevByZone[f.zone] or 0, f.sev or 0)
@@ -617,7 +619,7 @@ function hg.DrawAutopsyReport(ParentPanel)
             DrawEmpty(w, h)
             return
         end
-        DrawReport(w, h, report)
+        DrawReport(w, h, report, self)
     end
 
     -- moving grain and darkened edges over the whole dock, behind nothing clickable
