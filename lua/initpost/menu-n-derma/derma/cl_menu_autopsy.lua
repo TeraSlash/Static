@@ -399,7 +399,7 @@ local function DrawEmpty(w, h)
     Text("Your autopsy report will appear here after you die.", "ZC_AR_Meta", w / 2, h / 2 + S(24), col_dim, TEXT_ALIGN_CENTER)
 end
 
-local function DrawReport(w, h, report, panel)
+local function DrawReport(w, h, report)
     -- ---- header ----
     Text("AUTOPSY REPORT", "ZC_AR_Title", 0, S(4), col_text)
     Text("POST MORTEM EXAMINATION", "ZC_AR_Sub", 0, S(52), col_label) -- right under the title, same left edge as the "A"
@@ -426,16 +426,11 @@ local function DrawReport(w, h, report, panel)
     -- stamp
     local stampW, stampH = S(210), S(52)
     local sx, sy = w - stampW - S(10), S(48)
-    local m = Matrix()
-    -- (a model matrix ignores the panel's position on the screen: add it, or the stamp lands off screen)
-    local px, py = panel:LocalToScreen(0, 0)
-    m:Translate(Vector(px + sx + stampW / 2, py + sy + stampH / 2, 0))
-    m:Rotate(Angle(0, -6, 0))
-    m:Translate(Vector(-(sx + stampW / 2), -(sy + stampH / 2), 0))
-    cam.PushModelMatrix(m, true)
+    -- (drawn straight, like everything else in the header: a tilted stamp needs a model matrix, and that
+    --  put the stamp off the screen)
     Outline(sx, sy, stampW, stampH, col_stamp_line, S(3))
+    Outline(sx + S(7), sy + S(7), stampW - S(14), stampH - S(14), col_box_dim, 1)
     Text("DECEASED", "ZC_AR_Stamp", sx + stampW / 2, sy + stampH / 2, col_stamp, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-    cam.PopModelMatrix()
 
     Box(0, S(132), w, 1, col_line)
 
@@ -619,7 +614,7 @@ function hg.DrawAutopsyReport(ParentPanel)
             DrawEmpty(w, h)
             return
         end
-        DrawReport(w, h, report, self)
+        DrawReport(w, h, report)
     end
 
     -- moving grain and darkened edges over the whole dock, behind nothing clickable
