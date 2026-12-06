@@ -423,7 +423,7 @@ local function DrawModernRadialCenterText(text, x, y, maxWidth, color)
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Static radial menu: eight-ish chamfered segments, a ticked outer ring, a pointer on top and a hub.
+-- Static radial menu: chamfered segments, a ticked outer ring and a crosshair that is the mouse.
 -- Angles are screen degrees (0 = right, clockwise); everything is drawn with convex quads.
 -- ---------------------------------------------------------------------------------------------
 surface.CreateFont("HomigradFontRadialNumber", {
@@ -526,8 +526,8 @@ local function DrawStaticRadialSegment(cx, cy, rIn, rOut, a0, a1, sel, alpha, s)
 	end
 end
 
--- the ticked outer ring, the pointer on top, the inner ring and (when nothing is hovered) the hub mark
-local function DrawStaticRadialFrame(cx, cy, rIn, rOut, alpha, s, hubAlpha)
+-- the ticked outer ring and the inner ring
+local function DrawStaticRadialFrame(cx, cy, rIn, rOut, alpha, s)
 	draw.NoTexture()
 	local ringR = rOut + 70 * s
 
@@ -543,25 +543,18 @@ local function DrawStaticRadialFrame(cx, cy, rIn, rOut, alpha, s, hubAlpha)
 		RadialLine(x0, y0, x1, y1, math.max(1, (major and 2.4 or 1.4) * s))
 	end
 
-	-- pointer on top
-	local t = radialTri
-	t[1].x, t[1].y = cx - 26 * s, cy - ringR - 58 * s
-	t[2].x, t[2].y = cx + 26 * s, cy - ringR - 58 * s
-	t[3].x, t[3].y = cx, cy - ringR - 6 * s
-	surface.SetDrawColor(255, 255, 255, 255 * alpha)
-	surface.DrawPoly(t)
-	t[1].x, t[1].y, t[3].x, t[3].y = t[3].x, t[3].y, t[1].x, t[1].y
-	surface.DrawPoly(t)
+end
 
-	-- hub: crosshair and a small diamond while there is no text in the middle
-	if hubAlpha > 0.01 then
-		surface.SetDrawColor(255, 255, 255, 230 * alpha * hubAlpha)
-		for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
-			RadialLine(cx + d[1] * 26 * s, cy + d[2] * 26 * s, cx + d[1] * 60 * s, cy + d[2] * 60 * s, math.max(1.5, 3 * s))
-		end
-		local r = 9 * s
-		RadialQuad(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy)
+-- the crosshair is the mouse: a small cross with a diamond, drawn where the cursor is
+local function DrawStaticRadialCursor(mx, my, alpha, s)
+	draw.NoTexture()
+	s = math.max(s, 0.45)
+	surface.SetDrawColor(255, 255, 255, 235 * alpha)
+	for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+		RadialLine(mx + d[1] * 14 * s, my + d[2] * 14 * s, mx + d[1] * 40 * s, my + d[2] * 40 * s, math.max(1.5, 3 * s))
 	end
+	local r = 7 * s
+	RadialQuad(mx, my - r, mx + r, my, mx, my + r, mx - r, my)
 end
 
 local function CreateRadialMenu(options_arg, bAutoClose)
@@ -656,6 +649,7 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 		end
 
 		if useOldRadial or hasMultiButtons then
+			self:SetCursor("arrow")
 			vecXY.x = x
 			vecXY.y = y
 			local deg = (vecXY:GetNormalized() - vecDown):Angle()
@@ -789,7 +783,8 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 		surface.SetDrawColor(0, 0, 0, radialBackgroundColor.a * viewLerp * 0.85)
 		surface.DrawRect(0, 0, w, h)
 
-		DrawStaticRadialFrame(centerX, centerY, innerRadius, outerRadius, viewLerp, unit, 1 - radialCenterTextAlpha)
+		DrawStaticRadialFrame(centerX, centerY, innerRadius, outerRadius, viewLerp, unit)
+		self:SetCursor("blank") -- the crosshair below is the mouse
 
 		local hoveredText = nil
 
@@ -835,6 +830,7 @@ local function CreateRadialMenu(options_arg, bAutoClose)
 		if hoveredText then
 			DrawModernRadialCenterText(hoveredText, centerX, centerY, innerRadius * radialCenterTextWidthMul, Color(radialTextColor.r, radialTextColor.g, radialTextColor.b, 255 * radialCenterTextAlpha * viewLerp))
 		end
+		DrawStaticRadialCursor(x + centerX, y + centerY, viewLerp, unit)
 		if !paining then
 			draw.SimpleText(lply:GetPlayerName(),"HomigradFontGigantoNormous",scrW * 0.0215* viewLerp,scrH * 0.042, colBack, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			draw.SimpleText( ( (lply.role and lply.role.name) or ""),"HomigradFontGigantoNormous" ,scrW * 0.0215 * viewLerp,scrH * 0.098, colBack, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
