@@ -835,3 +835,70 @@ properties.Add( "respawn_ragply_in_rag", {
 
 
 --hg.Fake(owner, body)
+
+
+-- ---------------------------------------------------------------------------------------------
+-- "Tera's Stuff": every custom context-menu command lives in this one entry (a sub-menu), instead of
+-- being spread over the main list.
+--
+-- A new custom command is added like any other property (properties.Add("my_thing", {...})) and then
+-- gets one extra line:
+--     hg.TerasStuff.Add("my_thing")
+-- It is then hidden from the main list (client side only - the server keeps using its Receive / Filter)
+-- and shows up inside "Tera's Stuff" instead.
+-- ---------------------------------------------------------------------------------------------
+hg.TerasStuff = hg.TerasStuff or { names = {} }
+
+function hg.TerasStuff.Add(name)
+	if not table.HasValue(hg.TerasStuff.names, name) then
+		table.insert(hg.TerasStuff.names, name)
+	end
+
+	if CLIENT then
+		local prop = properties.List and properties.List[name]
+		if prop and not prop.TerasHidden then
+			prop.TerasHidden = true
+			prop.TerasFilter = prop.Filter
+			prop.Filter = function() return false end
+		end
+	end
+end
+
+if CLIENT then
+	-- the entries that apply to this entity, best order first
+	local function Entries(ent, ply)
+		local list = {}
+		for _, name in ipairs(hg.TerasStuff.names) do
+			local prop = properties.List and properties.List[name]
+			if prop and prop.TerasFilter and prop:TerasFilter(ent, ply) then
+				list[#list + 1] = prop
+			end
+		end
+		table.sort(list, function(a, b) return (a.Order or 0) < (b.Order or 0) end)
+		return list
+	end
+
+	properties.Add("teras_stuff", {
+		MenuLabel = "Tera's Stuff",
+		Order = 17,
+		MenuIcon = "icon16/star.png",
+
+		Filter = function(self, ent, ply)
+			return #Entries(ent, ply) > 0
+		end,
+
+		MenuOpen = function(self, option, ent, tr)
+			local submenu = option:AddSubMenu()
+			for _, prop in ipairs(Entries(ent, LocalPlayer())) do
+				local opt = submenu:AddOption(prop.MenuLabel, function() prop:Action(ent, tr) end)
+				if prop.MenuIcon then opt:SetIcon(prop.MenuIcon) end
+			end
+		end,
+
+		Action = function() end
+	})
+end
+
+hg.TerasStuff.Add("nuggify")
+hg.TerasStuff.Add("heal_basic_wounds")
+hg.TerasStuff.Add("slit_throat")
