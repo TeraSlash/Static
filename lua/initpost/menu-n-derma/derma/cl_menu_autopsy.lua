@@ -12,6 +12,7 @@ local SAVE_FILE = "static_autopsy_report.json"
 -- darker edges, lower for subtler. The client convar static_autopsy_overlay 0 turns it off.
 local OVERLAY_O2 = 24
 
+local cvTilt = CreateClientConVar("static_autopsy_stamp_tilt", "1", true, false, "Tilt the DECEASED stamp (0 = draw it straight)", 0, 1)
 local cvOverlay = CreateClientConVar("static_autopsy_overlay", "1", true, false, "Moving low-oxygen style edge grain behind the Autopsy Report", 0, 1)
 
 local noiseMat = Material("effects/shaders/zb_grainwhite")
@@ -399,7 +400,7 @@ local function DrawEmpty(w, h)
     Text("Your autopsy report will appear here after you die.", "ZC_AR_Meta", w / 2, h / 2 + S(24), col_dim, TEXT_ALIGN_CENTER)
 end
 
-local function DrawReport(w, h, report)
+local function DrawReport(w, h, report, panel)
     -- ---- header ----
     Text("AUTOPSY REPORT", "ZC_AR_Title", 0, S(4), col_text)
     Text("POST MORTEM EXAMINATION", "ZC_AR_Sub", 0, S(52), col_label) -- right under the title, same left edge as the "A"
@@ -425,12 +426,22 @@ local function DrawReport(w, h, report)
 
     -- stamp
     local stampW, stampH = S(210), S(52)
-    local sx, sy = w - stampW - S(10), S(48)
-    -- (drawn straight, like everything else in the header: a tilted stamp needs a model matrix, and that
-    --  put the stamp off the screen)
+    local sx, sy = w - stampW - S(70), S(48)
+    -- tilted: the model matrix works on the position on the SCREEN (the panel's offset is already in the
+    -- vertices), so the pivot - the middle of the stamp - has to be given in screen position as well, in both
+    -- translations, or the stamp is thrown off to the side
+    local px, py = panel:LocalToScreen(0, 0)
+    local pivotX, pivotY = px + sx + stampW / 2, py + sy + stampH / 2
+    local m = Matrix()
+    m:Translate(Vector(pivotX, pivotY, 0))
+    m:Rotate(Angle(0, -6, 0))
+    m:Translate(Vector(-pivotX, -pivotY, 0))
+    local tilt = cvTilt:GetBool()
+    if tilt then cam.PushModelMatrix(m, true) end
     Outline(sx, sy, stampW, stampH, col_stamp_line, S(3))
     Outline(sx + S(7), sy + S(7), stampW - S(14), stampH - S(14), col_box_dim, 1)
     Text("DECEASED", "ZC_AR_Stamp", sx + stampW / 2, sy + stampH / 2, col_stamp, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    if tilt then cam.PopModelMatrix() end
 
     Box(0, S(132), w, 1, col_line)
 
@@ -614,7 +625,7 @@ function hg.DrawAutopsyReport(ParentPanel)
             DrawEmpty(w, h)
             return
         end
-        DrawReport(w, h, report)
+        DrawReport(w, h, report, self)
     end
 
     -- moving grain and darkened edges over the whole dock, behind nothing clickable
