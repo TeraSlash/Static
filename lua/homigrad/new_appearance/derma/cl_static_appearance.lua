@@ -358,6 +358,23 @@ function hg.StaticGetGloveVariant(viewer)
     return name and CsgoVariant(name) or nil
 end
 
+-- puts the bodygroups of the model itself (sheet, pants, shoes...) back after the gloves addon touched the bodygroups
+local function ReapplyModelBodygroups(ent, appearance)
+    local chosen = istable(appearance) and appearance.ABodygroups
+    if not istable(chosen) or not IsValid(ent) then return end
+    for _, bg in ipairs(ent:GetBodyGroups()) do
+        local want = bg.name and string.lower(bg.name) ~= "hands" and chosen[bg.name]
+        if isstring(want) then
+            for i = 0, #bg.submodels do
+                if bg.submodels[i] == want then
+                    if ent:GetBodygroup(bg.id) ~= i then ent:SetBodygroup(bg.id, i) end
+                    break
+                end
+            end
+        end
+    end
+end
+
 -- same drawing steps the addon's own editor integration uses (cl_editor.lua), attached to any DModelPanel
 function hg.StaticAttachGloves(viewer, getVariant)
     local ZCG = ZCGloves
@@ -444,6 +461,7 @@ function hg.StaticAttachGloves(viewer, getVariant)
         if not broken and IsValid(ent) and istable(self.AppearanceTable) and ZCG.FixBodygroups then
             pcall(ZCG.FixBodygroups, ent, self.AppearanceTable)
         end
+        if IsValid(ent) then pcall(ReapplyModelBodygroups, ent, self.AppearanceTable) end
         guard(onLayout, ent)
         return result
     end
@@ -671,6 +689,7 @@ local function CreatePageFonts()
     make("ZC_AP2_Card", 19, 600)
     make("ZC_AP2_Cap", 12, 700)
     make("ZC_AP2_Hint", 13, 700)
+    make("ZC_AP2_Showcase", 64, 800)
 end
 hook.Add("OnScreenSizeChanged", "Static_AppearancePageFonts", CreatePageFonts)
 CreatePageFonts()
@@ -789,7 +808,12 @@ local function BuildAppearancePage(page, menu)
         K.Poly({{x = regionW, y = 0}, {x = w, y = 0}, {x = w, y = h}, {x = plateEdge(h), y = h}})
         surface.SetMaterial(gradDown)
         surface.SetDrawColor(34, 34, 40, 110)
-        surface.DrawTexturedRect(regionW, 0, w - regionW, h)
+        -- in strips that start at the leaning edge (a plain rectangle also tinted the triangle left of the edge)
+        for y = 0, h - 1, 8 do
+            local x = math.floor(plateEdge(y))
+            local sh = math.min(8, h - y)
+            surface.DrawTexturedRectUV(x, y, w - x, sh, 0, y / h, 1, (y + sh) / h)
+        end
         surface.SetDrawColor(255, 255, 255, 255)
         K.Poly({{x = regionW, y = 0}, {x = regionW + U(4), y = 0}, {x = plateEdge(h) + U(4), y = h}, {x = plateEdge(h), y = h}})
     end
@@ -816,7 +840,7 @@ local function BuildAppearancePage(page, menu)
     local nameEntry, tabsRow, subsRow, countLabel, gridArea, footer
     local savedSnapshot
     local Sync, ShowPage, SelectTab, RefreshTab
-    local OpenPresetBrowser, TryExit, OpenColourPicker
+    local OpenPresetBrowser, TryExit, OpenColourPicker, OpenBodygroupPicker, ToggleShowcase
 
     local function modelData()
         local at = ui.AppearanceTable
@@ -914,6 +938,8 @@ local function BuildAppearancePage(page, menu)
         if IsValid(ui.prompt) then ui.prompt:Remove() end
         if IsValid(ui.colourPopup) then ui.colourPopup:Remove() end
         if IsValid(ui.colourCatcher) then ui.colourCatcher:Remove() end
+        if IsValid(ui.bodyPopup) then ui.bodyPopup:Remove() end
+        if IsValid(ui.bodyCatcher) then ui.bodyCatcher:Remove() end
         if IsValid(menu) then
             if menu.AppearanceUI == ui then menu.AppearanceUI = nil end
             if menu.UseDefaultMenuMusic then menu:UseDefaultMenuMusic() end
@@ -990,6 +1016,7 @@ local function BuildAppearancePage(page, menu)
         local list = hg.Appearance.Clothes[sexID] or {}
 
         view.Mats = view.Mats or ent:GetMaterials()
+        if not view.BodyGroups and hg.Appearance.RegisterEntityBodygroups then hg.Appearance.RegisterEntityBodygroups(ent, data.sex) end
         view.BodyGroups = view.BodyGroups or ent:GetBodyGroups()
         local mats = view.Mats
 
@@ -1002,7 +1029,7 @@ local function BuildAppearancePage(page, menu)
                     break
                 end
             end
-            local val = (ov.clothesKey == k) and ov.clothesVal or (at.AClothes and at.AClothes[k])
+            local val = (ov.clothesMap and ov.clothesMap[k]) or ((ov.clothesKey == k) and ov.clothesVal) or (at.AClothes and at.AClothes[k])
             ent:SetSubMaterial(slot, list[val] or list.normal)
         end
 
@@ -1391,6 +1418,33 @@ local function BuildAppearancePage(page, menu)
         return items
     end
 
+    -- showcase: matching outfits. The jacket and the pants share a name, one click puts on both
+    local function ItemsShowcase()
+        local data = modelData()
+        local items = {}
+        if not data then return items end
+        for k in SortedPairs(hg.Appearance.Clothes[data.sex and 2 or 1] or {}) do
+            local tip = hg.Appearance.ClothesDesc[k] and hg.Appearance.ClothesDesc[k].desc or nil
+            items[#items + 1] = {
+                title = string.NiceName(k),
+                subtitle = "Jacket + Pants",
+                tooltip = tip,
+                model = data.mdl,
+                camera = CARD_VIEWS.body,
+                modelData = data,
+                overrides = {clothesMap = {main = k, pants = k}},
+                isActive = function() return ClothesValue("main") == k and ClothesValue("pants") == k end,
+                onClick = function()
+                    ui.AppearanceTable.AClothes.main = k
+                    ui.AppearanceTable.AClothes.pants = k
+                    Sync()
+                    surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
+                end,
+            }
+        end
+        return items
+    end
+
     local HAT, FACE, BODY = {head = true, ears = true}, {face = true}, {torso = true, spine = true}
 
     -- subs() returns the names of the small tabs under the main tab (nil = none); items(sub) the cards
@@ -1416,6 +1470,7 @@ local function BuildAppearancePage(page, menu)
         {key = "face", label = "Face", view = "full", slots = 2,
             subs = function() return {"Face 1", "Face 2"} end,
             items = function(sub) return ItemsAccessory(sub == 2 and 5 or 2, FACE, "Face") end},
+        {key = "showcase", label = "Showcase", view = "full", hidden = true, items = function() return ItemsShowcase() end},
         {key = "body", label = "Body", view = "full", slots = 2,
             subs = function() return {"Body 1", "Body 2"} end,
             items = function(sub) return ItemsAccessory(sub == 2 and 6 or 3, BODY, "Body") end},
@@ -1432,9 +1487,11 @@ local function BuildAppearancePage(page, menu)
     -- -----------------------------------------------------------------------
     local header = K.Header(root, "Appearance", "Customize")
 
+    header:AddButton("Showcase", function() ToggleShowcase() end)
     header:AddButton("Presets", function() OpenPresetBrowser() end)
-    local colourButton
+    local colourButton, bodyButton
     colourButton = header:AddButton("Colour", function() OpenColourPicker(colourButton) end)
+    bodyButton = header:AddButton("Bodygroups", function() OpenBodygroupPicker(bodyButton) end)
     header:AddButton("Random", function()
         local random = APmodule.GetRandomAppearance()
         if random then
@@ -1477,6 +1534,20 @@ local function BuildAppearancePage(page, menu)
         Sync()
     end
 
+    -- the big title of the showcase page (only shown there)
+    local showcaseTitle = vgui.Create("DPanel", root)
+    showcaseTitle:Dock(TOP)
+    showcaseTitle:SetTall(U(104))
+    showcaseTitle:DockMargin(0, U(4), 0, 0)
+    showcaseTitle:SetVisible(false)
+    showcaseTitle.Paint = function(this, w, h)
+        K.Text("SHOWCASE", "ZC_AP2_Showcase", U(2), h / 2 - U(6), color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        surface.SetDrawColor(255, 255, 255, 255)
+        surface.DrawRect(U(4), h - U(10), U(120), U(4))
+        K.Text(ui.CountText or "", "ZC_K_Kicker", w - U(2), h - U(16), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+    end
+    ui.showcaseTitle = showcaseTitle
+
     -- main tabs
     tabsRow = vgui.Create("DPanel", root)
     tabsRow:Dock(TOP)
@@ -1495,6 +1566,7 @@ local function BuildAppearancePage(page, menu)
     end
 
     for _, tab in ipairs(TABS) do
+      if not tab.hidden then
         local btn = vgui.Create("DButton", tabsRow)
         btn:SetText("")
         btn:SetCursor("hand")
@@ -1524,6 +1596,7 @@ local function BuildAppearancePage(page, menu)
             K.Text(string.upper(tab.label), "ZC_AP2_Tab", w / 2 - slant / 2, h / 2 - U(1), Color(t, t, t), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
             return true
         end
+      end
     end
 
     -- small tabs (Hat 1 | Hat 2 ...) and the counter on the right
@@ -1655,6 +1728,151 @@ local function BuildAppearancePage(page, menu)
         function mixer:ValueChanged(col) SetColour(col) end
     end
 
+    -- the bodygroup picker: every bodygroup this character can use, with one option to step through
+    function OpenBodygroupPicker(anchor)
+        if IsValid(ui.bodyPopup) then
+            ui.bodyPopup:Remove()
+            return
+        end
+        if IsValid(ui.colourPopup) then ui.colourPopup:Remove() end
+
+        -- pants / sheet (= jacket) / shoes, read off the previewed model and off your own player model.
+        -- (when none of those three exist on either, everything else the model has is listed so there is still something to pick)
+        local data = modelData()
+        local sources = {}
+        local previewEnt = IsValid(menu.previewModel) and menu.previewModel:GetEntity() or nil
+        if IsValid(previewEnt) then sources[#sources + 1] = previewEnt end
+        if IsValid(LocalPlayer()) then sources[#sources + 1] = LocalPlayer() end
+
+        -- every bodygroup the model has that offers a choice, in the model's own order and under its own names
+        -- (read off the previewed model and your player model)
+        local groups, seen = {}, {}
+        local sexIndex = data and data.sex and 2 or 1
+        for _, ent in ipairs(sources) do
+            if hg.Appearance.RegisterEntityBodygroups then hg.Appearance.RegisterEntityBodygroups(ent, data and data.sex) end
+            for _, bg in ipairs(ent:GetBodyGroups()) do
+                local lname = bg.name and string.lower(bg.name)
+                -- not listed: the hands / gloves (own tab), bill, and the body mesh named after the model (male_09 ...)
+                local hidden = lname and (lname == "hands" or lname == "gloves2" or lname == "bill" or string.find(lname, "^male_%d") or string.find(lname, "^female_%d"))
+                if lname and not hidden and not seen[lname] then
+                    seen[lname] = true
+                    local group = {bg = bg.name, name = bg.name, options = {}, idx = {}, id = bg.id}
+                    if lname == "hands" then
+                        -- the gloves keep their own list (None, Gloves, ...), the same one the Gloves tab uses
+                        group.bg = "HANDS"
+                        local set = hg.Appearance.Bodygroups["HANDS"] and hg.Appearance.Bodygroups["HANDS"][sexIndex] or {}
+                        for key, v in SortedPairs(set) do
+                            local locked = istable(v) and v["ID"] and v[2] and not LocalPlayer():PS_HasItem(v["ID"]) and not hg.Appearance.GetAccessToAll(LocalPlayer())
+                            if not locked then group.options[#group.options + 1] = key end
+                        end
+                    else
+                        for i = 0, #bg.submodels do
+                            local sub = bg.submodels[i]
+                            if isstring(sub) and sub ~= "" then
+                                group.options[#group.options + 1] = sub
+                                group.idx[#group.options] = i
+                            end
+                        end
+                    end
+                    if #group.options > 0 then groups[#groups + 1] = group end
+                end
+            end
+        end
+
+        local catcher = vgui.Create("DButton", menu)
+        ui.bodyCatcher = catcher
+        catcher:SetText("")
+        catcher:SetSize(ScrW(), ScrH())
+        catcher.Paint = function() end
+        catcher.DoClick = function()
+            if IsValid(ui.bodyPopup) then ui.bodyPopup:Remove() end
+        end
+        catcher:MoveToFront()
+
+        local rowCount = math.max(#groups, 1)
+        local rowH = math.min(U(58), math.floor((ScrH() - U(260)) / rowCount))
+        local pw = U(460)
+        local ph = U(60) + rowCount * rowH + U(16)
+        local ax, ay = anchor:LocalToScreen(0, anchor:GetTall() + U(8))
+        local pop = vgui.Create("DPanel", menu)
+        ui.bodyPopup = pop
+        pop:SetSize(pw, ph)
+        pop:SetPos(math.Clamp(ax + anchor:GetWide() - pw, U(10), ScrW() - pw - U(10)), math.min(ay, ScrH() - ph - U(10)))
+        pop:MoveToFront()
+        pop.Paint = function(this, w, h)
+            surface.SetDrawColor(14, 14, 16, 252)
+            surface.DrawRect(0, 0, w, h)
+            K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
+            surface.SetDrawColor(255, 255, 255, 255)
+            surface.DrawRect(0, 0, w, U(3))
+            K.Text("BODYGROUPS", "ZC_K_Kicker", U(18), U(28), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            if #groups == 0 then
+                K.Text("THIS MODEL HAS NO BODYGROUPS", "ZC_K_Kicker", U(18), U(80), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            end
+
+        end
+        pop.OnRemove = function()
+            if IsValid(catcher) then catcher:Remove() end
+        end
+
+        for index, group in ipairs(groups) do
+            local count = #group.options
+            local function current()
+                local value = ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups[group.bg or ""]
+                for i, key in ipairs(group.options) do
+                    if key == value then return i end
+                end
+                return 1 -- not chosen yet: the model's own first option
+            end
+            local function step(delta)
+                if count == 0 then return end
+                local i = ((current() - 1 + delta) % count) + 1
+                ui.AppearanceTable.ABodygroups = ui.AppearanceTable.ABodygroups or {}
+                ui.AppearanceTable.ABodygroups[group.bg] = group.options[i]
+                -- straight onto the preview as well, then the usual way
+                local pe = IsValid(menu.previewModel) and menu.previewModel:GetEntity() or nil
+                if IsValid(pe) and group.idx[i] and group.id then pe:SetBodygroup(group.id, group.idx[i]) end
+                Sync()
+                print("[Static] bodygroup " .. tostring(group.bg) .. " -> " .. tostring(group.options[i]) .. " (index " .. tostring(group.idx[i]) .. ", preview now " .. tostring(IsValid(pe) and group.id and pe:GetBodygroup(group.id)) .. ")")
+                surface.PlaySound("ui/rem_select.wav")
+            end
+
+            local row = vgui.Create("DPanel", pop)
+            row:SetPos(U(12), U(52) + (index - 1) * rowH)
+            row:SetSize(pw - U(24), rowH - U(8))
+            row.Paint = function(this, w, h)
+                surface.SetDrawColor(30, 30, 33, 235)
+                surface.DrawRect(0, 0, w, h)
+                K.Text(index .. ".  " .. K.Fit(group.name, "ZC_K_Kicker", U(130)), "ZC_K_Kicker", U(14), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                if count == 0 then
+                    K.Text("NOT ON THIS MODEL", "ZC_K_Kicker", w - U(14), h / 2, c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                    return
+                end
+                local i = current()
+                K.Text(K.Fit(group.options[i], "ZC_K_Small", U(130)), "ZC_K_Small", w - U(158), h / 2, c.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                -- the counter turns red when the preview is not showing what is picked (something reset it)
+                local pe = IsValid(menu.previewModel) and menu.previewModel:GetEntity() or nil
+                local chosen = ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups[group.bg]
+                local mismatch = chosen and group.idx[i] and group.id and IsValid(pe) and pe:GetBodygroup(group.id) ~= group.idx[i]
+                K.Text(string.format("%02d / %02d", i, count), "ZC_K_Kicker", w - U(94), h / 2, mismatch and Color(255, 90, 90) or c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            end
+            if count > 0 then
+                for _, side in ipairs({-1, 1}) do
+                    local b = vgui.Create("DButton", row)
+                    b:SetText("")
+                    b:SetCursor("hand")
+                    b:SetSize(U(34), rowH - U(8))
+                    b:SetPos(side == -1 and (pw - U(24) - U(150)) or (pw - U(24) - U(42)), 0)
+                    b.Paint = function(this, w, h)
+                        DrawTriangle(w / 2, h / 2, U(11), side == 1, Color(255, 255, 255, this:IsHovered() and 255 or 170))
+                        return true
+                    end
+                    b.DoClick = function() step(side) end
+                end
+            end
+        end
+    end
+
     BuildPager(footer, K, function() return ui.Page, ui.PageCount or 1 end, function(delta)
         ShowPage(math.Clamp(ui.Page + delta, 1, ui.PageCount or 1))
     end)
@@ -1707,13 +1925,19 @@ local function BuildAppearancePage(page, menu)
         if ui.Sub > (subs and #subs or 1) then ui.Sub = 1 end
         RebuildSubs(subs)
 
+        -- the showcase is a page of its own: just the big title and the outfits
+        if IsValid(ui.showcaseTitle) then ui.showcaseTitle:SetVisible(tab.key == "showcase") end
+        if IsValid(tabsRow) then tabsRow:SetVisible(not tab.hidden) end
+        if IsValid(subsRow) then subsRow:SetVisible(not tab.hidden) end
+        if IsValid(root) then root:InvalidateLayout(true) end
+
         ui.Items = tab.items(ui.Sub) or {}
         local count = #ui.Items
         if tab.slots then
             count = math.max(count - 1, 0) -- the "None" card is not an item
             ui.CountText = tab.slots .. " SLOTS  ·  " .. count .. " AVAILABLE"
         else
-            ui.CountText = count .. " AVAILABLE"
+            ui.CountText = count .. (tab.key == "showcase" and " OUTFITS" or " AVAILABLE")
         end
 
         ui.ViewName = tab.view or "full"
@@ -1924,6 +2148,20 @@ local function BuildAppearancePage(page, menu)
         DrawTriangle(w / 2 - U(92), by, U(9), false, c.dim)
         DrawTriangle(w / 2 + U(92), by, U(9), true, c.dim)
         K.Text("RIGHT CLICK  ·  FACE FRONT", "ZC_AP2_Hint", w / 2, by + U(22), Color(110, 110, 116), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    end
+
+    -- -----------------------------------------------------------------------
+    -- showcase: opens the page of matching outfits (press again to go back to the jacket page)
+    -- -----------------------------------------------------------------------
+    function ToggleShowcase()
+        for _, key in ipairs({"colourPopup", "bodyPopup"}) do
+            if IsValid(ui[key]) then ui[key]:Remove() end
+        end
+        if ui.Tab == "showcase" then
+            SelectTab("jacket", 1)
+        else
+            SelectTab("showcase", 1)
+        end
     end
 
     -- -----------------------------------------------------------------------
@@ -2323,6 +2561,7 @@ local function BuildAppearancePage(page, menu)
     -- -----------------------------------------------------------------------
     savedSnapshot = BuildComparableAppearanceTable(ui.AppearanceTable)
     menu.AppearanceUI = ui
+    hg.StaticAppearancePreview = menu.previewModel
     if menu.UseAppearanceMenuMusic then menu:UseAppearanceMenuMusic() end
 
     -- the dock removes this panel when it closes: make sure the character is released even then
@@ -2396,4 +2635,21 @@ concommand.Add("static_list_gloves", function()
             end
         end
     end
+end)
+
+
+-- prints every bodygroup of your player model and of the appearance preview with its option names (console: static_bodygroups)
+concommand.Add("static_bodygroups", function()
+    local function dump(label, ent)
+        if not IsValid(ent) then MsgC(Color(255, 120, 120), "[Static] ", label, ": no entity\n") return end
+        MsgC(Color(120, 220, 255), "[Static] ", label, " (", tostring(ent:GetModel()), ")\n")
+        for _, bg in ipairs(ent:GetBodyGroups()) do
+            local options = {}
+            for i = 0, #bg.submodels do options[#options + 1] = i .. "=" .. tostring(bg.submodels[i]) end
+            MsgC(color_white, string.format("  [%d] %s  ->  %s\n", bg.id or -1, tostring(bg.name), table.concat(options, ", ")))
+        end
+    end
+    dump("player", LocalPlayer())
+    local pm = hg.StaticAppearancePreview
+    if IsValid(pm) then dump("preview", pm:GetEntity()) end
 end)

@@ -30,6 +30,7 @@ local function ResetLog(ply)
     ply.AutopsyFlags = {}
     ply.AutopsySpawn = CurTime()
     ply.AutopsyLastDamage = nil
+    ply.AutopsyAdmin = nil
 end
 
 local function AddEvent(ply, text)
@@ -159,6 +160,102 @@ timer.Create("Static_AutopsyStates", 1, 0, function()
 end)
 
 -- ---------------------------------------------------------------------------
+-- Context menu actions (admin tools): a death right after a harmful one is credited to whoever used it
+-- ---------------------------------------------------------------------------
+local ADMIN_WINDOW = 8 -- seconds between the action and the death
+
+-- context menu actions that are written on the timeline (%s = who used it); "harmful" ones also take the blame for a death
+local WATCHED = {
+    killsilent = {text = "Killed with the context menu by %s", harmful = true},
+    removeply = {text = "Removed by %s", harmful = true},
+    lobotomize = {text = "Lobotomized by %s", harmful = true},
+    break_limb = {text = "Limb broken by %s", harmful = true},
+    amputate_limb = {text = "Limb amputated by %s", harmful = true},
+    nuggify = {text = "Nuggified by %s", harmful = true},
+    reset_org = {text = "Organism reset by %s"},
+    vomit = {text = "Forced to vomit by %s"},
+    freeze = {text = "Frozen by %s"},
+    ragdollize = {text = "Ragdolled by %s"},
+}
+
+local function WatchInfo(name, prop)
+    local info = WATCHED[name]
+    if info then return info end
+    local label = string.lower(tostring(prop and prop.MenuLabel or name))
+    for _, word in ipairs({"kill", "slay", "gib", "explod", "ignite", "dissolve"}) do
+        if string.find(label, word, 1, true) then
+            return {text = tostring(prop.MenuLabel or name) .. " used by %s", harmful = true}
+        end
+    end
+end
+
+local function MarkAdminAction(target, admin, label, info)
+    if not IsValid(target) or not IsValid(admin) then return end
+    local victim = target
+    if not victim:IsPlayer() and hg and hg.RagdollOwner then victim = hg.RagdollOwner(victim) or victim end
+    if not IsValid(victim) or not victim:IsPlayer() then return end -- (using it on yourself counts too)
+
+    local who = PlayerLabel(admin)
+    if not victim.AutopsyEvents then ResetLog(victim) end
+    if info.harmful then
+        victim.AutopsyAdmin = {admin = admin, who = who, what = label, t = CurTime()}
+    end
+    AddEvent(victim, string.format(info.text, who))
+end
+
+-- the property code reads the target out of the net message itself, so the read is watched while it runs
+local function WrapProperty(name, prop)
+    if prop.AutopsyWrapped or not isfunction(prop.Receive) then return false end
+    local info = WatchInfo(name, prop)
+    if not info then return false end
+    prop.AutopsyWrapped = true
+    local original = prop.Receive
+    local label = tostring(prop.MenuLabel or name)
+
+    prop.Receive = function(self, length, ply)
+        local realRead = net.ReadEntity
+        local seen = false
+        net.ReadEntity = function(...)
+            local ent = realRead(...)
+            if not seen then
+                seen = true
+                MarkAdminAction(ent, ply, label, info)
+            end
+            return ent
+        end
+        local ok, err = pcall(original, self, length, ply)
+        net.ReadEntity = realRead
+        if not ok then error(err, 0) end
+    end
+    return true
+end
+
+local watchedCount = 0
+local function WrapProperties()
+    if not properties or not istable(properties.List) then return end
+    for name, prop in pairs(properties.List) do
+        if WrapProperty(name, prop) then watchedCount = watchedCount + 1 end
+    end
+end
+hook.Add("InitPostEntity", "Static_AutopsyWrapProperties", function()
+    WrapProperties()
+    timer.Simple(10, WrapProperties)
+end)
+timer.Simple(0, WrapProperties)
+timer.Create("Static_AutopsyRewrap", 30, 0, WrapProperties) -- anything added later by another addon
+
+concommand.Add("static_autopsy_props", function(ply)
+    if IsValid(ply) and not ply:IsSuperAdmin() then return end
+    WrapProperties()
+    local lines = {"[Static] autopsy is watching " .. watchedCount .. " context menu actions:"}
+    for name, prop in pairs(properties and properties.List or {}) do
+        if prop.AutopsyWrapped then lines[#lines + 1] = "  " .. name end
+    end
+    local text = table.concat(lines, "\n")
+    if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, text .. "\n") else print(text) end
+end)
+
+-- ---------------------------------------------------------------------------
 -- Report
 -- ---------------------------------------------------------------------------
 -- zone = where the client draws the numbered marker, label = text in the findings list
@@ -227,6 +324,99 @@ local function CauseOfDeath(org, last)
     return "Multiple injuries", "No single injury was solely responsible."
 end
 
+-- ---------------------------------------------------------------------------
+-- Examination: a few plain sentences about what the injuries say happened
+-- ---------------------------------------------------------------------------
+local function ListText(list)
+    if #list <= 1 then return list[1] or "" end
+    return table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list]
+end
+
+local function BuildExam(ply, org, findings, lost, dislocated, adminKill)
+    local notes = {}
+    local function say(text) notes[#notes + 1] = text end
+
+    if adminKill then
+        say("Not killed by injuries: " .. adminKill.who .. " used the context menu (" .. adminKill.what .. ")")
+        if #findings == 0 then say("No wounds consistent with violence") end
+        return notes
+    end
+
+    local hits = ply.AutopsyHits or {}
+    local kinds, zones, sources, nSources = {}, {}, {}, 0
+    for _, hit in ipairs(hits) do
+        kinds[hit.kind] = (kinds[hit.kind] or 0) + 1
+        if hit.kind == "gunshot" then zones[hit.zone] = (zones[hit.zone] or 0) + 1 end
+        local who = hit.attacker or "?"
+        if not sources[who] then sources[who] = true nSources = nSources + 1 end
+    end
+    local last = ply.AutopsyLastDamage
+    local blast = kinds.explosion or (last and last.kind == "explosion")
+
+    if blast then
+        if #lost > 0 or #findings >= 4 then
+            say("Heavy damage suggests an explosion occurred")
+        else
+            say("Blast trauma suggests an explosion nearby")
+        end
+    end
+
+    if kinds.gunshot then
+        local list = {}
+        for zone, n in pairs(zones) do list[#list + 1] = {zone = zone, n = n} end
+        table.sort(list, function(a, b) return a.n > b.n end)
+        local where = {}
+        for i = 1, math.min(#list, 3) do where[#where + 1] = list[i].zone end
+        local count = kinds.gunshot
+        say(count .. (count == 1 and " gunshot wound" or " gunshot wounds") .. (#where > 0 and (" (" .. table.concat(where, ", ") .. ")") or ""))
+        if zones.head and org and ((org.brain or 0) >= 0.6 or (org.skull or 0) >= 1) then
+            say("Shot to the head: almost certainly fatal")
+        end
+    end
+
+    if kinds.blade then say("Cuts and punctures: bladed weapon") end
+    if kinds["blunt force"] or kinds.crush then say("Blunt force trauma: heavy impacts") end
+    if kinds.fall then say("Injuries match a fall from height") end
+    if kinds.burn then say("Burns: fire or heat exposure") end
+    if kinds.poison then say("A toxin was involved") end
+    if kinds.drowning then say("Drowned") end
+
+    if #lost > 0 and not blast then
+        say("Torn or cut away: " .. string.lower(table.concat(lost, ", ")))
+    end
+
+    if org and (org.blood or 5000) < 3000 then
+        local first = hits[1]
+        if first then
+            say("Severe blood loss, survived about " .. max(1, floor(CurTime() - first.t)) .. " s after the first wound")
+        else
+            say("Severe blood loss")
+        end
+    end
+
+    if #dislocated > 0 then
+        say("Dislocated: " .. string.lower(table.concat(dislocated, ", ")) .. " (violent impact or twisting)")
+    end
+
+    local flags = ply.AutopsyFlags or {}
+    if flags.otrub then say("Lost consciousness before dying") end
+    if flags.heart then say("Heart stopped before death") end
+
+    if nSources > 1 then say("Wounds from " .. nSources .. " different sources") end
+    if last and last.selfInflicted then say("Wounds look self-inflicted") end
+
+    if #notes == 0 then
+        if #findings == 0 and #hits == 0 then
+            say("No external injuries, cause unclear")
+        else
+            say("No single clear event, died of the combined damage")
+        end
+    end
+
+    for i = #notes, 7, -1 do notes[i] = nil end
+    return notes
+end
+
 local function BuildReport(ply)
     local org = ply.organism
     local now = CurTime()
@@ -267,6 +457,19 @@ local function BuildReport(ply)
 
     local killer = last and last.attacker or nil
     if last and last.selfInflicted then killer = "Self" end
+    local weapon = last and last.weapon or nil
+
+    -- killed through the context menu (admin tools): the person who used it gets the credit
+    local adminKill = ply.AutopsyAdmin
+    if adminKill and (now - adminKill.t) > ADMIN_WINDOW then adminKill = nil end
+    if adminKill then
+        killer = IsValid(adminKill.admin) and PlayerLabel(adminKill.admin) or adminKill.who
+        adminKill.who = killer
+        weapon = "Admin Abuse"
+        cause, detail = "Admin abuse", "Killed with the context menu by " .. killer .. " (" .. adminKill.what .. ")."
+    end
+
+    local exam = BuildExam(ply, org, findings, lost, dislocated, adminKill)
 
     local roundName
     local okRound, mode = pcall(function() return CurrentRound and CurrentRound() end)
@@ -286,7 +489,8 @@ local function BuildReport(ply)
         cause = cause,
         detail = detail,
         killer = killer,
-        weapon = last and last.weapon or nil,
+        weapon = weapon,
+        exam = exam,
         kind = last and last.kind or nil,
         lastZone = last and last.zone or nil,
         hits = #(ply.AutopsyHits or {}),

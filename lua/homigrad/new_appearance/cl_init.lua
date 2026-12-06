@@ -75,6 +75,28 @@ local islply
 
 local hg_firstperson_death = { GetBool = function() return false end }
 
+-- Dead (or dying): the accessories of your own body / corpse are removed and not drawn again.
+-- Used by both draw paths (RenderAccessories and CoolRenderAccessories); costs one field read per call while alive.
+local function HideOwnAccessoriesWhenDead(ply)
+	local localPly = LocalPlayer()
+	if not IsValid(localPly) then return false end
+	if not (localPly.DeathHideAccessories or not localPly:Alive()) then return false end
+
+	local owner = (ply:IsRagdoll() and hg.RagdollOwner(ply)) or ply
+	if owner ~= localPly then return false end
+
+	-- the models can hang on the player or on either of its ragdolls
+	for _, holder in ipairs({ply, owner, ply.FakeRagdoll, ply.OldRagdoll}) do
+		if IsValid(holder) and holder.modelAccess then
+			for k, v in pairs(holder.modelAccess) do
+				if IsValid(v) then v:Remove() end
+				holder.modelAccess[k] = nil
+			end
+		end
+	end
+	return true
+end
+
 function RenderAccessories(ply, accessories, setup)
 
 	if not IsValid(ply) or not accessories then return end
@@ -86,21 +108,8 @@ function RenderAccessories(ply, accessories, setup)
 	local ent = IsValid(ply.FakeRagdoll) and ply.FakeRagdoll or ply
 	ent = IsValid(ply.OldRagdoll) and ply.OldRagdoll:IsRagdoll() and ply.OldRagdoll or ent
 
-	-- dead and looking out of your own corpse: your hats and glasses would be right in front of the camera
-	-- (the flag is only set while dead, so the normal case costs one field read per player)
-	local localPly = LocalPlayer()
-	if localPly.DeathHideAccessories then
-		local owner = (ply:IsRagdoll() and hg.RagdollOwner(ply)) or ply
-		if owner == localPly then
-			if ply.modelAccess then
-				for k, v in pairs(ply.modelAccess) do
-					if IsValid(v) then v:Remove() end
-					ply.modelAccess[k] = nil
-				end
-			end
-			return
-		end
-	end
+	-- dead: your own hats, glasses and bags are not drawn on your corpse
+	if HideOwnAccessoriesWhenDead(ply) then return end
 
 	islply = ((ply:IsRagdoll() and hg.RagdollOwner(ply)) or ply) == (LocalPlayer():Alive() and LocalPlayer() or LocalPlayer():GetNWEntity("spect",LocalPlayer())) and GetViewEntity() == (LocalPlayer():Alive() and LocalPlayer() or LocalPlayer():GetNWEntity("spect",LocalPlayer()))
 	
@@ -409,6 +418,8 @@ function CoolRenderAccessories(ply, accessories)
 	if not IsValid(ply) or not accessories then return end
 
 	if accessories == "none" then return end
+
+	if HideOwnAccessoriesWhenDead(ply) then return end
 
 	local wep = ply:IsPlayer() and ply:GetActiveWeapon()
 

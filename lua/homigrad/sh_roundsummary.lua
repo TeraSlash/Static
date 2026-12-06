@@ -914,14 +914,16 @@ end
 local function ApplyAppearanceBodygroups(ent, modelData, appearance)
 	if not hg.Appearance.Bodygroups then return end
 	local bodygroups = istable(appearance.ABodygroups) and appearance.ABodygroups or {}
+	if hg.Appearance.RegisterEntityBodygroups then hg.Appearance.RegisterEntityBodygroups(ent, modelData.sex) end
 	for _, bg in ipairs(ent:GetBodyGroups()) do
 		local selected = bodygroups[bg.name]
 		if not selected then continue end
 		local bodygroupData = hg.Appearance.Bodygroups[bg.name]
 		local bodygroupSet = bodygroupData and bodygroupData[modelData.sex and 2 or 1] and bodygroupData[modelData.sex and 2 or 1][selected]
-		if not bodygroupSet then continue end
+		local wanted = bodygroupSet and bodygroupSet[1] or (string.lower(bg.name) ~= "hands" and selected) or nil
+		if not wanted then continue end
 		for i = 0, #bg.submodels do
-			if bodygroupSet[1] == bg.submodels[i] then
+			if wanted == bg.submodels[i] then
 				ent:SetBodygroup(bg.id, i)
 				break
 			end

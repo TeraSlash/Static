@@ -121,17 +121,17 @@ hg.settings:AddOpt("Gameplay","deatheffect_death_screen", "Cinematic death scree
 hg.settings:AddOpt("Gameplay","hg_death_static", "Death static")
 hg.settings:AddOpt("Gameplay","hg_death_static_volume", "Death static loudness (%)", false, false, "int")
 if not game.IsDedicated() then
-	hg.settings:AddOpt("Serverside gameplay","hg_toughnpcs", "Tough npcs")
-	hg.settings:AddOpt("Serverside gameplay","hg_thirdperson", "Thirdperson (WIP)")
-	hg.settings:AddOpt("Serverside gameplay","hg_legacycam", "Legacy camera")
-	hg.settings:AddOpt("Serverside gameplay","hg_ragdollcombat", "Ragdoll combat mode")
-	hg.settings:AddOpt("Serverside gameplay","hg_movement_stamina_debuff", "Movement stamina debuff")
-	hg.settings:AddOpt("Serverside gameplay","hg_furcity", "Furcity")
-	hg.settings:AddOpt("Serverside gameplay","hg_appearance_access_for_all", "Appearance full access for all", nil, nil, "bool")
-	hg.settings:AddOpt("Serverside gameplay","hg_healanims", "Heal & food animations")
-	hg.settings:AddOpt("Serverside gameplay","hg_aimtoshoot", "DarkRP-like shoot system (aim to shoot)")
-	hg.settings:AddOpt("Serverside gameplay","hg_slings", "Sling system")
-    hg.settings:AddOpt("Serverside gameplay","homicide_traitoramount", "Homicide: Traitor Amount", nil, nil, "int")
+	hg.settings:AddOpt("Serverside","hg_toughnpcs", "Tough npcs")
+	hg.settings:AddOpt("Serverside","hg_thirdperson", "Thirdperson (WIP)")
+	hg.settings:AddOpt("Serverside","hg_legacycam", "Legacy camera")
+	hg.settings:AddOpt("Serverside","hg_ragdollcombat", "Ragdoll combat mode")
+	hg.settings:AddOpt("Serverside","hg_movement_stamina_debuff", "Movement stamina debuff")
+	hg.settings:AddOpt("Serverside","hg_furcity", "Furcity")
+	hg.settings:AddOpt("Serverside","hg_appearance_access_for_all", "Appearance full access for all", nil, nil, "bool")
+	hg.settings:AddOpt("Serverside","hg_healanims", "Heal & food animations")
+	hg.settings:AddOpt("Serverside","hg_aimtoshoot", "DarkRP-like shoot system (aim to shoot)")
+	hg.settings:AddOpt("Serverside","hg_slings", "Sling system")
+    hg.settings:AddOpt("Serverside","homicide_traitoramount", "Homicide: Traitor Amount", nil, nil, "int")
 end
 
 hg.settings:AddOpt("Debug","hg_show_hitposmuzzle", "Show weapon hitpos")
@@ -474,7 +474,7 @@ local settings_footer = nil
 local settings_header = nil
 
 local function SettingsCategoryAllowed(categoryName)
-    if (categoryName == "Debug" or categoryName == "Serverside gameplay") and not LocalPlayer():IsSuperAdmin() then
+    if (categoryName == "Debug" or categoryName == "Serverside") and not LocalPlayer():IsSuperAdmin() then
         return false
     end
     return true

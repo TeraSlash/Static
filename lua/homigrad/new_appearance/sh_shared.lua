@@ -370,6 +370,41 @@ hg.Appearance.Bodygroups = hg.Appearance.Bodygroups or {
 	}
 }
 
+-- The clothing bodygroups that live inside the player models (pants, sheet = jacket, shoes).
+-- Their options are whatever submodels the model itself has, so they are read off the model:
+-- Bodygroups[<bodygroup name>][sex][<submodel name>] = {<submodel name>}
+hg.Appearance.ClothingBodygroups = {
+	{match = "sheet", label = "Jacket"},
+	{match = "pants", label = "Pants"},
+	{match = "shoe", label = "Shoes"},
+}
+
+function hg.Appearance.ClothingSlotOf(strBodygroupName)
+	local lowered = string.lower(tostring(strBodygroupName or ""))
+	for index, slot in ipairs(hg.Appearance.ClothingBodygroups) do
+		if string.find(lowered, slot.match, 1, true) then return index, slot end
+	end
+end
+
+function hg.Appearance.RegisterEntityBodygroups(ent, bFemale)
+	if not IsValid(ent) or not ent.GetBodyGroups then return end
+	local sexIndex = bFemale and 2 or 1
+	for _, bg in ipairs(ent:GetBodyGroups()) do
+		-- every bodygroup that really has a choice (the gloves have their own list)
+		if bg.name and string.lower(bg.name) ~= "hands" then
+			local all = hg.Appearance.Bodygroups
+			all[bg.name] = all[bg.name] or {}
+			all[bg.name][sexIndex] = all[bg.name][sexIndex] or {}
+			for i = 0, #bg.submodels do
+				local sub = bg.submodels[i]
+				if isstring(sub) and sub ~= "" then
+					all[bg.name][sexIndex][sub] = all[bg.name][sexIndex][sub] or {sub}
+				end
+			end
+		end
+	end
+end
+
 --lua_run Player(682):PS_AddItem("Standard_BodyGroups_Wool fingerless")
 local function AppAddBodygroup(strBodyGroup, strName, strStringID, bFemale, bPointShop, bDonateOnly, fCost, psModel, psBodygroups, psSubmats, psStrNameOveride)
 	local pointShopID = "Standard_BodyGroups_" .. (psStrNameOveride or strName)
@@ -524,7 +559,7 @@ hg.Appearance.ValidateFunctions = {
 	end,
 	ABodygroups = function(tbl)
 		if not istable(tbl) then return false end
-		if table.Count(tbl) > 3 then return false end
+		if table.Count(tbl) > 6 then return false end
 		return true
 	end,
 	AFacemap = function(str) if not isstring(str) then return false end end

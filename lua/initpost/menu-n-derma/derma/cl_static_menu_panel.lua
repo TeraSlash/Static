@@ -692,14 +692,15 @@ function PANEL:CreateSidePanel()
     -- numbered bars: sized so the list fills the space between the logo and the server card
     local entries = {}
     for _, v in ipairs(Selects) do
-        if v.GamemodeOnly and engine.ActiveGamemode() != "zcity" then continue end
-        entries[#entries + 1] = v
+        -- (the Loadout button stays whenever its menu exists, whatever the gamemode folder is called)
+        local show = not v.GamemodeOnly or engine.ActiveGamemode() == "zcity" or hg.DrawLoadoutMenu ~= nil or zb ~= nil
+        if show then entries[#entries + 1] = v end
     end
 
     local startY = S(167)
     local gap = S(6)
-    local cardTop = S(674)
-    local pitch = math.floor(math.Clamp((cardTop - S(30) - startY + gap) / math.max(#entries, 1), S(38), S(62)))
+    local cardTop = S(744) -- the server card sits low, just above the footer, so the bars get the room
+    local pitch = math.floor(math.Clamp((cardTop - S(24) - startY + gap) / math.max(#entries, 1), S(38), S(68)))
     local barH = pitch - gap
     local f = barH / S(45)
 
@@ -714,7 +715,7 @@ function PANEL:CreateSidePanel()
     end
 
     -- server card
-    local cardX, cardY, cardH = S(36), cardTop, S(234)
+    local cardX, cardY, cardH = S(36), cardTop, S(226)
     local cardWTop = SideEdge(cardY) - S(19) - cardX
     local card = vgui.Create("DPanel", side)
     self.serverCard = card
@@ -974,13 +975,16 @@ function PANEL:CreateAppearancePreview()
         end
 
         appearance.ABodygroups = appearance.ABodygroups or {}
+        if hg.Appearance.RegisterEntityBodygroups then hg.Appearance.RegisterEntityBodygroups(ent, modelData.sex) end
         for k, v in SortedPairs(ent:GetBodyGroups()) do
             if not appearance.ABodygroups[v.name] then continue end
             local bodygroupData = hg.Appearance.Bodygroups[v.name]
             local bodygroupSet = bodygroupData and bodygroupData[modelData.sex and 2 or 1] and bodygroupData[modelData.sex and 2 or 1][appearance.ABodygroups[v.name]]
-            if not bodygroupSet then continue end
+            -- a model's own bodygroup (pants, sheet, shoes...) is picked by its submodel name, no list needed
+            local wanted = bodygroupSet and bodygroupSet[1] or (string.lower(v.name) ~= "hands" and appearance.ABodygroups[v.name]) or nil
+            if not wanted then continue end
             for i = 0, #v.submodels do
-                if bodygroupSet[1] == v.submodels[i] then
+                if wanted == v.submodels[i] then
                     ent:SetBodygroup(k - 1, i)
                     break
                 end
@@ -1347,17 +1351,47 @@ function PANEL:BuildDock(strTitle, fnBuild, fnWidth)
     dock.EnterLerp = 0
     dock:SetPos(ScrW(), 0)
     dock:SetSize(dockW, ScrH())
+    -- painted in thin strips that start exactly at the leaning edge of the side panel, so nothing of the dock lies
+    -- under the side panel (two see-through layers on top of each other made a darker triangle there)
+    local STRIP = 8
     dock.Paint = function(this, w, h)
+        local lowStart, lowH = h * 0.55, h * 0.45
+
         surface.SetDrawColor(14, 14, 16, 246)
-        surface.DrawRect(0, 0, w, h)
-        -- darker towards the bottom, a little lighter behind the content like the mockups
+        for y = 0, h - 1, STRIP do
+            local x = math.floor(SLOPE * y)
+            surface.DrawRect(x, y, w - x, math.min(STRIP, h - y))
+        end
+
+        -- a little lighter at the top, darker towards the bottom, like the mockups
         surface.SetMaterial(dockGradient)
         surface.SetDrawColor(30, 30, 34, 120)
-        surface.DrawTexturedRect(0, 0, w, h)
+        for y = 0, h - 1, STRIP do
+            local x = math.floor(SLOPE * y)
+            local sh = math.min(STRIP, h - y)
+            surface.DrawTexturedRectUV(x, y, w - x, sh, 0, y / h, 1, (y + sh) / h)
+        end
+
         surface.SetDrawColor(0, 0, 0, 90)
-        surface.DrawTexturedRectUV(0, h * 0.55, w, h * 0.45, 0, 1, 1, 0)
+        for y = 0, h - 1, STRIP do
+            local y0 = math.max(y, lowStart)
+            local y1 = math.min(y + STRIP, h)
+            if y1 > y0 then
+                local x = math.floor(SLOPE * y)
+                surface.DrawTexturedRectUV(x, y0, w - x, y1 - y0, 0, 1 - (y0 - lowStart) / lowH, 1, 1 - (y1 - lowStart) / lowH)
+            end
+        end
+
+        -- the white edge, leaning exactly like the side panel's edge
+        draw.NoTexture()
         surface.SetDrawColor(255, 255, 255, 255)
-        surface.DrawRect(0, 0, S(4), h)
+        local lean = SLOPE * h
+        surface.DrawPoly({
+            {x = 0, y = 0},
+            {x = S(4), y = 0},
+            {x = S(4) + lean, y = h},
+            {x = lean, y = h},
+        })
     end
 
     -- slides back out to the right, off the edge of the screen

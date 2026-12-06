@@ -90,17 +90,21 @@ local function ForceApplyAppearance(ply, tbl, noModelChange)
     --end
 
     local bodygroups = ply:GetBodyGroups()
+    if hg.Appearance.RegisterEntityBodygroups then hg.Appearance.RegisterEntityBodygroups(ply, istable(tMdl) and tMdl.sex) end
     tbl.ABodygroups = tbl.ABodygroups or {}
     for k, v in ipairs(bodygroups) do
         if !v.name then continue end
         if !tbl.ABodygroups[v.name] then continue end
-        if !hg.Appearance.Bodygroups[v.name] then continue end
-        --PrintTable(hg.Appearance.Bodygroups[v.name][tMdl.sex and 2 or 1])
+        local sexTbl = hg.Appearance.Bodygroups[v.name] and hg.Appearance.Bodygroups[v.name][istable(tMdl) and tMdl.sex and 2 or 1]
+        local entry = sexTbl and sexTbl[tbl.ABodygroups[v.name]]
+        -- a model's own bodygroup (pants, sheet, shoes...) is picked by its submodel name, no list needed
+        local wanted = entry and entry[1] or (string.lower(v.name) != "hands" and isstring(tbl.ABodygroups[v.name]) and tbl.ABodygroups[v.name]) or nil
+        if !wanted then continue end
         for i = 0, #v.submodels do
-            local b = v.submodels[i]
-            if !hg.Appearance.Bodygroups[v.name][tMdl.sex and 2 or 1][tbl.ABodygroups[v.name]] then continue end
-            if hg.Appearance.Bodygroups[v.name][tMdl.sex and 2 or 1][tbl.ABodygroups[v.name]][1] != b then continue end
-            ply:SetBodygroup(k-1,i)
+            if v.submodels[i] == wanted then
+                ply:SetBodygroup(k-1,i)
+                break
+            end
         end
     end
 
