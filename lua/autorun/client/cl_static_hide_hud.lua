@@ -32,6 +32,35 @@ local function Unclip()
     render.SetScissorRect(0, 0, 0, 0, false)
 end
 
+-- While the HUD is hidden every HUD hook runs on its own, inside pcall: with the drawing clipped away a hook can
+-- fail (a pixel read, a render target copy ...), and one failing hook must never stop the hooks after it - leaning
+-- and the tilt while ragdolled are updated inside HUDPaint hooks. A failing hook is reported once in the console.
+local reported = {}
+
+local function RunIsolated(name, gm, ...)
+    local hooks = hook.GetTable()[name]
+    if hooks then
+        for id, fn in pairs(hooks) do
+            local ok, err
+            if isstring(id) then
+                ok, err = pcall(fn, ...)
+            elseif IsValid(id) then
+                ok, err = pcall(fn, id, ...)
+            end
+            if ok == false then
+                local key = name .. "/" .. tostring(id)
+                if not reported[key] then
+                    reported[key] = true
+                    MsgC(Color(255, 120, 120), "[HUD] hook '" .. tostring(id) .. "' (" .. name .. ") errored while the HUD is hidden: " .. tostring(err) .. "\n")
+                end
+            end
+        end
+    end
+
+    local fn = gm and gm[name]
+    if isfunction(fn) then pcall(fn, gm, ...) end
+end
+
 -- hook.Call is what the engine runs for all of them (a lua refresh must not wrap it twice)
 if not hg.HudHookCallOriginal then
     hg.HudHookCallOriginal = hook.Call
@@ -42,10 +71,9 @@ if not hg.HudHookCallOriginal then
         if CLIPPED_EVENTS[name] then
             -- an empty clip rectangle: every draw call of the hooks lands outside it
             render.SetScissorRect(0, 0, 0, 0, true)
-            local ok, a, b, c = pcall(hg.HudHookCallOriginal, name, gm, ...)
+            RunIsolated(name, gm, ...)
             Unclip()
-            if not ok then error(a, 0) end
-            return a, b, c
+            return
         end
 
         if name == "HUDShouldDraw" then
