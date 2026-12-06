@@ -447,6 +447,7 @@ if CLIENT then
 	end
 	
 	hook.Add("radialOptions", "equipment", function()
+		if hg.GearMenu and hg.GearMenu.Loaded then return end -- (the "Gear" entry replaces this one)
 		local armors = LocalPlayer().armors or {}
 		local inventory = LocalPlayer():GetNetVar("Inventory",{})
 		inventory["Weapons"] = inventory["Weapons"] or {}

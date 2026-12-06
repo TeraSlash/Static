@@ -3619,6 +3619,7 @@ if CLIENT then
     end )
 
 	hook.Add("radialOptions", "hg-ammomenu", function()
+		if hg.GearMenu and hg.GearMenu.Loaded then return end -- (the "Gear" entry replaces this one)
 		local organism = LocalPlayer().organism or {}
 		if not organism.otrub and table.Count(LocalPlayer():GetAmmo()) > 0 then
 			hg.radialOptions[#hg.radialOptions + 1] = {
