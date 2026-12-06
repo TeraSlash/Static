@@ -138,13 +138,26 @@ local function BlowOffLimbs(ply, message)
     ply.Nuggified = true
     WrapDepressionModule()
 
-    -- a clean, fully healed body first ...
-    hg.organism.Clear(org)
+    -- limbs that are already gone (blown off by hand, an earlier nuggify ...) stay as they are
+    local missing, anyGone = {}, false
+    for _, limb in ipairs(LIMBS) do
+        if org[limb .. "amputated"] then anyGone = true else missing[#missing + 1] = limb end
+    end
 
-    -- ... then the limbs, one after the other
-    for i, limb in ipairs(LIMBS) do
+    -- a clean, fully healed body first (Clear would bring the limbs that are already gone back, so with a
+    -- limb missing the body is only healed instead) ...
+    if anyGone then
+        KeepHealedAndCalm(ply)
+        if hg.HealBasicWounds then hg.HealBasicWounds(ply) end
+    else
+        hg.organism.Clear(org)
+    end
+
+    -- ... then the limbs that are still there, one after the other
+    for i, limb in ipairs(missing) do
         timer.Simple(0.15 * (i - 1), function()
             if not IsValid(ply) or not ply:Alive() or not istable(ply.organism) then return end
+            if ply.organism[limb .. "amputated"] then return end
             pcall(hg.organism.AmputateLimb, ply.organism, limb)
             -- the stumps must not bleed or hurt
             KeepHealedAndCalm(ply)
