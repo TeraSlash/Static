@@ -65,12 +65,12 @@ local achievement_color_white = Color(255,255,255,240)
 local achievement_color_dim = Color(60,60,60,180)
 local achievement_color_text = Color(225,225,225)
 local achievement_color_text_dim = Color(160,160,160)
-local achievement_color_accent = Color(192,57,43)
+local achievement_color_accent = Color(235,235,238)
 local achievement_gradient_right = Color(18,18,18,65)
 local achievement_overlay = Color(100,100,100,35)
-local achievement_bg = Color(10,10,19,235)
-local achievement_card = Color(20,20,30,120)
-local achievement_card_strong = Color(15,15,20,120)
+local achievement_bg = Color(14,14,16,238)
+local achievement_card = Color(26,26,28,150)
+local achievement_card_strong = Color(18,18,20,150)
 local achievement_border = Color(255,255,255,90)
 local achievement_placeholder = Material("homigrad/vgui/models/star.png", "smooth")
 local gradient_u = Material("vgui/gradient-u")
@@ -394,445 +394,99 @@ function hg.DrawAchievmentsMenu(ParentPanel)
         hg.achievements.MenuPanel = nil
     end
 
-    ParentPanel:SetAlpha(0)
-    ParentPanel.Paint = function(self, w, h)
-        if hg.DrawBlur then hg.DrawBlur(self, 5) end
-        draw.RoundedBox(0, 0, 0, w, h, achievement_bg)
-        surface.SetDrawColor(achievement_gradient_right)
-        surface.SetTexture(tex_gradient_r)
-        surface.DrawTexturedRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_bg)
-        surface.SetTexture(tex_gradient_l)
-        surface.DrawTexturedRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_overlay)
-        surface.SetTexture(tex_gradient_d)
-        surface.DrawTexturedRect(0, 0, w, h)
-    end
-    ParentPanel:AlphaTo(255, achievement_transition_fade_time, 0)
+    local K = hg.UIKit
+    local U = K.U
+    local kc = K.c
+
+    K.FadeIn(ParentPanel)
+    ParentPanel.Paint = function() end
 
     local root = vgui.Create("DPanel", ParentPanel)
-    root:SetSize(ParentPanel:GetWide(), ParentPanel:GetTall())
-    root:SetPos(0, 0)
+    root:Dock(FILL)
     root.Paint = function() end
+    root.Filter = "all"
     hg.achievements.MenuPanel = root
 
-    local mainPanel = vgui.Create("DPanel", root)
-    mainPanel:SetSize(ParentPanel:GetWide(), ParentPanel:GetTall())
-    mainPanel:SetPos(0, 0)
-    mainPanel.TargetX = 0
-    mainPanel.Think = function(self)
-        local curX, curY = self:GetPos()
-        if math.abs(curX - self.TargetX) > 0.5 then
-            self:SetPos(Lerp(FrameTime() * 8, curX, self.TargetX), curY)
-        else
-            self:SetPos(self.TargetX, curY)
+    local header = K.Header(root, "Achievements", "Progress")
+    local footer = K.Footer(root, "", "Completed ones first")
+
+    local function AddFilter(label, key)
+        local btn = header:AddButton(label, function() root.Filter = key root:UpdateValues() end)
+        local baseThink = btn.Think
+        btn.Think = function(self)
+            baseThink(self)
+            self.Primary = root.Filter == key
         end
     end
-    mainPanel.Paint = function() end
+    AddFilter("All", "all")
+    AddFilter("Completed", "done")
+    AddFilter("In progress", "open")
 
-    local header = vgui.Create("DPanel", mainPanel)
-    header:Dock(TOP)
-    header:SetTall(MenuUnit(achievement_header_height))
-    header.Paint = function(self, w, h)
-        draw.RoundedBox(0, 0, 0, w, h, achievement_card_strong)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 140)
-        surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
-    end
-
-    local headerTitle = vgui.Create("DLabel", header)
-    headerTitle:SetFont("ZCity_Ach_Title")
-    headerTitle:SetTextColor(achievement_color_white)
-    headerTitle:SetText("ACHIEVEMENTS")
-    headerTitle:SizeToContents()
-    headerTitle:SetPos(MenuUnit(25), MenuUnit(18))
-
-    local headerHint = vgui.Create("DLabel", header)
-    headerHint:SetFont("ZCity_Ach_Tiny")
-    headerHint:SetTextColor(achievement_color_text_dim)
-    headerHint:SetText("")
-    headerHint:SetVisible(false)
-    headerHint:SetPos(MenuUnit(25), MenuUnit(48))
-
-    local contentHolder = vgui.Create("DPanel", mainPanel)
-    contentHolder:Dock(FILL)
-    contentHolder:DockMargin(MenuUnit(22), MenuUnit(22), MenuUnit(22), MenuUnit(22))
-    contentHolder.Paint = function() end
-
-    AchievementCreateReturnButton(mainPanel, ParentPanel)
-
-    local body = vgui.Create("DPanel", contentHolder)
-    body:Dock(FILL)
-    body.Paint = function() end
-
-    local listCard = vgui.Create("DPanel", body)
-    listCard:SetPos(0, 0)
-    listCard:SetSize(0, 0)
-    listCard.TargetX = 0
-    listCard.TargetY = 0
-    listCard.Paint = function(self, w, h)
-        surface.SetDrawColor(achievement_card.r, achievement_card.g, achievement_card.b, achievement_card.a)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 70)
-        surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
-    end
-    listCard.Think = function(self)
-        local x, y = self:GetPos()
-        local targetX = self.TargetX or x
-        local targetY = self.TargetY or y
-        local nextX = Lerp(FrameTime() * achievement_transition_slide_speed, x, targetX)
-        local nextY = Lerp(FrameTime() * achievement_transition_slide_speed, y, targetY)
-        if math.abs(targetX - nextX) < 1 then
-            nextX = targetX
-        end
-        if math.abs(targetY - nextY) < 1 then
-            nextY = targetY
-        end
-        self:SetPos(math.Round(nextX), math.Round(nextY))
-    end
-
-    local listHeader = vgui.Create("DPanel", listCard)
-    listHeader:Dock(TOP)
-    listHeader:SetTall(MenuUnit(54))
-    listHeader.Paint = function(self, w, h)
-        surface.SetDrawColor(achievement_card_strong.r, achievement_card_strong.g, achievement_card_strong.b, achievement_card_strong.a)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 70)
-        surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
-    end
-
-    local listTitle = vgui.Create("DLabel", listHeader)
-    listTitle:SetPos(MenuUnit(14), MenuUnit(10))
-    listTitle:SetFont("ZCity_Ach_Small")
-    listTitle:SetTextColor(achievement_color_white)
-    listTitle:SetText("ALL ACHIEVEMENTS")
-    listTitle:SizeToContents()
-
-    local listHint = vgui.Create("DLabel", listHeader)
-    listHint:SetPos(MenuUnit(14), MenuUnit(30))
-    listHint:SetFont("ZCity_Ach_Tiny")
-    listHint:SetTextColor(achievement_color_text_dim)
-    listHint:SetText("Completed entries rise to the top")
-    listHint:SizeToContents()
-
-    local listScroll = vgui.Create("DScrollPanel", listCard)
-    listScroll:Dock(FILL)
-    listScroll:DockMargin(MenuUnit(10), MenuUnit(10), MenuUnit(10), MenuUnit(10))
-    listScroll.Paint = function() end
-
-    local listBar = listScroll:GetVBar()
-    listBar:SetWide(MenuUnit(4))
-    listBar:SetHideButtons(true)
-    function listBar:Paint(w, h)
-        surface.SetDrawColor(0, 0, 0, 80)
-        surface.DrawRect(0, 0, w, h)
-    end
-    function listBar.btnGrip:Paint(w, h)
-        local col = self:IsHovered() and achievement_color_white or achievement_color_dim
-        draw.RoundedBox(2, 1, 1, w - 2, h - 2, col)
-    end
-
-    local detailCard = vgui.Create("DPanel", body)
-    detailCard:SetPos(0, 0)
-    detailCard:SetSize(0, 0)
-    detailCard.TargetX = 0
-    detailCard.TargetY = 0
-    detailCard.Paint = function(self, w, h)
-        surface.SetDrawColor(achievement_card.r, achievement_card.g, achievement_card.b, achievement_card.a)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 70)
-        surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
-    end
-    detailCard.Think = function(self)
-        local x, y = self:GetPos()
-        local targetX = self.TargetX or x
-        local targetY = self.TargetY or y
-        local nextX = Lerp(FrameTime() * achievement_transition_slide_speed, x, targetX)
-        local nextY = Lerp(FrameTime() * achievement_transition_slide_speed, y, targetY)
-        if math.abs(targetX - nextX) < 1 then
-            nextX = targetX
-        end
-        if math.abs(targetY - nextY) < 1 then
-            nextY = targetY
-        end
-        self:SetPos(math.Round(nextX), math.Round(nextY))
-    end
-
-    local detailHeader = vgui.Create("DPanel", detailCard)
-    detailHeader:Dock(TOP)
-    detailHeader:SetTall(MenuUnit(54))
-    detailHeader.Paint = function(self, w, h)
-        surface.SetDrawColor(achievement_card_strong.r, achievement_card_strong.g, achievement_card_strong.b, achievement_card_strong.a)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 70)
-        surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
-    end
-
-    local detailHeaderTitle = vgui.Create("DLabel", detailHeader)
-    detailHeaderTitle:SetPos(MenuUnit(14), MenuUnit(10))
-    detailHeaderTitle:SetFont("ZCity_Ach_Small")
-    detailHeaderTitle:SetTextColor(achievement_color_white)
-    detailHeaderTitle:SetText("DETAILS")
-    detailHeaderTitle:SizeToContents()
-
-    local detailHeaderHint = vgui.Create("DLabel", detailHeader)
-    detailHeaderHint:SetPos(MenuUnit(14), MenuUnit(30))
-    detailHeaderHint:SetFont("ZCity_Ach_Tiny")
-    detailHeaderHint:SetTextColor(achievement_color_text_dim)
-    detailHeaderHint:SetText("Selected achievement overview")
-    detailHeaderHint:SizeToContents()
-
-    local detailContent = vgui.Create("DPanel", detailCard)
-    detailContent:Dock(FILL)
-    detailContent:DockMargin(MenuUnit(18), MenuUnit(18), MenuUnit(18), MenuUnit(18))
-    detailContent.Paint = function() end
-
-    local detailIcon = vgui.Create("DPanel", detailContent)
-    detailIcon:SetSize(MenuUnit(120), MenuUnit(120))
-    detailIcon.IconMat = achievement_placeholder
-    detailIcon.Paint = function(self, w, h)
-        surface.SetDrawColor(0, 0, 0, 120)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 60)
-        surface.DrawOutlinedRect(0, 0, w, h, 1)
-        surface.SetDrawColor(255, 255, 255, 255)
-        surface.SetMaterial(self.IconMat or achievement_placeholder)
-        surface.DrawTexturedRect(MenuUnit(16), MenuUnit(16), w - MenuUnit(32), h - MenuUnit(32))
-    end
-
-    local detailName = vgui.Create("DPanel", detailContent)
-    detailName.DisplayText = "No achievements loaded"
-    detailName.Paint = function(self, w, h)
-        local text = self.DisplayText or ""
-        local textOffset = AchievementGetMarqueeOffset(text, "ZCity_Ach_Title", w, w)
-        local clipX1, clipY1 = self:LocalToScreen(0, 0)
-        local clipX2, clipY2 = self:LocalToScreen(w, h)
-        render.SetScissorRect(clipX1, clipY1, clipX2, clipY2, true)
-        draw.SimpleText(text, "ZCity_Ach_Title", textOffset, h * 0.5, achievement_color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        render.SetScissorRect(0, 0, 0, 0, false)
-    end
-
-    local detailStatus = vgui.Create("DLabel", detailContent)
-    detailStatus:SetFont("ZCity_Ach_Small")
-    detailStatus:SetTextColor(achievement_color_text)
-    detailStatus:SetText("Waiting for achievement data")
-    detailStatus:SizeToContents()
-
-    local detailDesc = vgui.Create("DLabel", detailContent)
-    detailDesc:SetFont("ZCity_Ach_Tiny")
-    detailDesc:SetTextColor(achievement_color_text_dim)
-    detailDesc:SetWrap(true)
-    detailDesc:SetAutoStretchVertical(true)
-    detailDesc:SetText("Open the menu again if achievements do not appear immediately.")
-
-    local detailProgress = vgui.Create("DLabel", detailContent)
-    detailProgress:SetFont("ZCity_Ach_Tiny")
-    detailProgress:SetTextColor(achievement_color_text_dim)
-    detailProgress:SetText("")
-    detailProgress:SizeToContents()
-
-    local detailBar = vgui.Create("DPanel", detailContent)
-    detailBar.Progress = 0
-    detailBar.Paint = function(self, w, h)
-        surface.SetDrawColor(0, 0, 0, 160)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(achievement_color_accent.r, achievement_color_accent.g, achievement_color_accent.b, 220)
-        surface.DrawRect(0, 0, math.floor(w * (self.Progress or 0)), h)
-        surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 80)
-        surface.DrawOutlinedRect(0, 0, w, h, 1)
-    end
-
-    detailContent.PerformLayout = function(self, w, h)
-        local iconSize = math.min(MenuUnit(140), math.floor(w * 0.22))
-        detailIcon:SetSize(iconSize, iconSize)
-        detailIcon:SetPos(0, 0)
-
-        local textX = iconSize + MenuUnit(18)
-        local textW = math.max(MenuUnit(220), w - textX)
-
-        detailName:SetPos(textX, 0)
-        detailName:SetWide(textW)
-        detailName:SetTall(MenuUnit(40))
-
-        detailStatus:SetPos(textX, MenuUnit(40))
-        detailStatus:SetWide(textW)
-        detailStatus:SizeToContentsY()
-
-        detailDesc:SetPos(textX, MenuUnit(68))
-        detailDesc:SetWide(textW)
-        detailDesc:InvalidateLayout(true)
-
-        local descBottom = detailDesc:GetY() + detailDesc:GetTall() + MenuUnit(18)
-        local blockTop = math.max(iconSize + MenuUnit(20), descBottom)
-
-        detailProgress:SetPos(0, blockTop)
-        detailProgress:SetWide(w)
-        detailProgress:SizeToContentsY()
-
-        detailBar:SetPos(0, blockTop + MenuUnit(22))
-        detailBar:SetSize(w, MenuUnit(12))
-    end
-
-    body.PerformLayout = function(self, w, h)
-        local gap = MenuUnit(14)
-        local minDetailW = MenuUnit(320)
-        local listW = math.max(MenuUnit(430), math.floor(ParentPanel:GetWide() * 0.5))
-        listW = math.min(listW, math.max(MenuUnit(260), w - minDetailW - gap))
-        local detailW = math.max(minDetailW, w - listW - gap)
-
-        listCard:SetSize(listW, h)
-        detailCard:SetSize(detailW, h)
-        listCard.TargetX = 0
-        detailCard.TargetX = listW + gap
-        listCard.TargetY = 0
-        detailCard.TargetY = 0
-
-        if not self.AchievementTransitionInitialized then
-            self.AchievementTransitionInitialized = true
-            listCard:SetPos(-listW - MenuUnit(achievement_transition_list_offset), 0)
-            detailCard:SetPos(w + MenuUnit(achievement_transition_detail_offset), 0)
-        end
-    end
-
-    function root:GetActiveEntry()
-        if not self.Entries or #self.Entries == 0 then return nil end
-        for _, entry in ipairs(self.Entries) do
-            if entry.key == achievement_active_key then
-                return entry
-            end
-        end
-        achievement_active_key = self.Entries[1].key
-        return self.Entries[1]
-    end
-
-    function root:RefreshList()
-        listScroll:Clear()
-
-        if not self.Entries or #self.Entries == 0 then
-            local empty = vgui.Create("DLabel", listScroll)
-            empty:Dock(TOP)
-            empty:SetTall(MenuUnit(40))
-            empty:SetFont("ZCity_Ach_Tiny")
-            empty:SetTextColor(achievement_color_text_dim)
-            empty:SetContentAlignment(5)
-            empty:SetText("NO ACHIEVEMENTS AVAILABLE")
-            return
-        end
-
-        for _, entry in ipairs(self.Entries) do
-            local row = vgui.Create("DButton", listScroll)
-            row:Dock(TOP)
-            row:DockMargin(0, 0, 0, MenuUnit(8))
-            row:SetTall(MenuUnit(74))
-            row:SetText("")
-            row.Entry = entry
-            row.HoverLerp = 0
-
-            row.DoClick = function(self)
-                achievement_active_key = self.Entry.key
-                surface.PlaySound(SOUND_ACH_SELECT)
-                root:RefreshDetail()
-                root:RefreshList()
-            end
-
-            row.Think = function(self)
-                local active = achievement_active_key == self.Entry.key
-                self.HoverLerp = LerpFT(0.2, self.HoverLerp or 0, (self:IsHovered() or active) and 1 or 0)
-            end
-
-            row.Paint = function(self, w, h)
-                local active = achievement_active_key == self.Entry.key
-                local alpha = 110 + math.floor((self.HoverLerp or 0) * 40)
-                local percentText = self.Entry.percent .. "%"
-                local percentFont = "ZCity_Ach_Tiny"
-                local nameFont = "ZCity_Ach_Small"
-                surface.SetFont(percentFont)
-                local percentW = surface.GetTextSize(percentText)
-                local nameX = MenuUnit(12)
-                local nameY = MenuUnit(16)
-                local rightPadding = MenuUnit(12)
-                local nameAvailable = math.max(10, w - nameX - rightPadding - percentW - MenuUnit(16))
-                local nameOffset = AchievementGetMarqueeOffset(self.Entry.name, nameFont, nameAvailable, w)
-                surface.SetDrawColor(20, 20, 30, alpha)
-                surface.DrawRect(0, 0, w, h)
-                if active then
-                    surface.SetDrawColor(achievement_color_accent.r, achievement_color_accent.g, achievement_color_accent.b, 220)
-                    surface.DrawRect(0, 0, MenuUnit(2), h)
-                end
-                surface.SetDrawColor(achievement_color_white.r, achievement_color_white.g, achievement_color_white.b, 55 + math.floor((self.HoverLerp or 0) * 60))
-                surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
-                local clipX1, clipY1 = self:LocalToScreen(nameX, nameY - MenuUnit(14))
-                local clipX2, clipY2 = self:LocalToScreen(nameX + nameAvailable, nameY + MenuUnit(14))
-                render.SetScissorRect(clipX1, clipY1, clipX2, clipY2, true)
-                draw.SimpleText(self.Entry.name, nameFont, nameX + nameOffset, nameY, achievement_color_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                render.SetScissorRect(0, 0, 0, 0, false)
-                draw.SimpleText(self.Entry.status, "ZCity_Ach_Tiny", MenuUnit(12), MenuUnit(38), achievement_color_text_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                draw.SimpleText(percentText, percentFont, w - MenuUnit(12), MenuUnit(16), achievement_color_white, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-                surface.SetDrawColor(0, 0, 0, 160)
-                surface.DrawRect(MenuUnit(12), h - MenuUnit(18), w - MenuUnit(24), MenuUnit(6))
-                surface.SetDrawColor(achievement_color_accent.r, achievement_color_accent.g, achievement_color_accent.b, 220)
-                surface.DrawRect(MenuUnit(12), h - MenuUnit(18), math.floor((w - MenuUnit(24)) * self.Entry.progress), MenuUnit(6))
-            end
-        end
-    end
-
-    function root:RefreshDetail()
-        local entry = self:GetActiveEntry()
-        if not entry then
-            detailIcon.IconMat = achievement_placeholder
-            detailName.DisplayText = "No achievements loaded"
-            detailStatus:SetText("Waiting for achievement data")
-            detailDesc:SetText("Open the menu again if achievements do not appear immediately.")
-            detailProgress:SetText("")
-            detailBar.Progress = 0
-            detailContent:InvalidateLayout(true)
-            return
-        end
-
-        detailIcon.IconMat = entry.image or achievement_placeholder
-        detailName.DisplayText = string.upper(entry.name)
-        detailStatus:SetText(entry.status)
-        detailDesc:SetText(entry.description ~= "" and entry.description or "No description provided.")
-        detailProgress:SetText(entry.current .. " / " .. entry.needed .. " progress")
-        detailBar.Progress = entry.progress
-        detailContent:InvalidateLayout(true)
-    end
+    local scroll = vgui.Create("DScrollPanel", root)
+    scroll:Dock(FILL)
+    scroll:DockMargin(0, U(16), 0, U(8))
+    K.SkinScroll(scroll)
 
     function root:UpdateValues()
-        self.Entries = AchievementGetSortedEntries()
+        scroll:Clear()
+        local entries = AchievementGetSortedEntries()
 
-        local total = #self.Entries
-        local completed = 0
-        local inProgress = 0
-        for _, entry in ipairs(self.Entries) do
-            if entry.completed then
-                completed = completed + 1
-            elseif entry.progress > 0 then
-                inProgress = inProgress + 1
-            end
+        local done = 0
+        for _, entry in ipairs(entries) do
+            if entry.completed then done = done + 1 end
         end
-        if self.Entries[1] and not achievement_active_key then
-            achievement_active_key = self.Entries[1].key
-        end
+        footer.Left = done .. " of " .. #entries .. " completed"
 
-        if achievement_active_key then
-            local exists = false
-            for _, entry in ipairs(self.Entries) do
-                if entry.key == achievement_active_key then
-                    exists = true
-                    break
+        for _, entry in ipairs(entries) do
+            if self.Filter == "done" and not entry.completed then continue end
+            if self.Filter == "open" and entry.completed then continue end
+
+            local row = vgui.Create("DPanel", scroll)
+            row:Dock(TOP)
+            row:DockMargin(0, 0, U(14), U(8))
+            row:SetTall(U(92))
+            row.Hover = 0
+            row.Paint = function(self, w, h)
+                self.Hover = LerpFT(0.2, self.Hover, self:IsHovered() and 1 or 0)
+                local v = 28 + 12 * self.Hover
+                surface.SetDrawColor(v, v, v + 3, 235)
+                surface.DrawRect(0, 0, w, h)
+                if entry.completed then K.Box(0, 0, U(3), h, kc.white) end
+
+                local dim = entry.completed and 255 or 120
+                surface.SetMaterial(entry.image)
+                surface.SetDrawColor(dim, dim, dim, 255)
+                surface.DrawTexturedRect(U(20), U(14), U(64), U(64))
+
+                local textX = U(106)
+                local textW = w - textX - U(250)
+                K.Text(K.Fit(entry.name, "ZC_K_Text", textW), "ZC_K_Text", textX, U(14), entry.completed and kc.text or kc.label)
+                if self.DescW ~= textW then
+                    self.DescW = textW
+                    self.DescLines = K.Wrap(entry.description, "ZC_K_Small", textW, 3)
+                end
+                for i, line in ipairs(self.DescLines or {}) do
+                    K.Text(line, "ZC_K_Small", textX, U(42) + (i - 1) * U(16), kc.dim)
+                end
+
+                local barW = U(190)
+                local barX = w - barW - U(20)
+                K.Text(string.upper(entry.status), "ZC_K_Kicker", barX, U(20), entry.completed and kc.text or kc.dim)
+                K.Text(entry.percent .. "%", "ZC_K_Kicker", barX + barW, U(20), kc.label, TEXT_ALIGN_RIGHT)
+                K.Box(barX, U(44), barW, U(6), Color(255, 255, 255, 36))
+                K.Box(barX, U(44), math.floor(barW * entry.progress), U(6), kc.white)
+                if entry.needed > 1 then
+                    K.Text(math.floor(entry.current) .. " / " .. math.floor(entry.needed), "ZC_K_Kicker", barX + barW, U(58), kc.dim, TEXT_ALIGN_RIGHT)
                 end
             end
-            if not exists then
-                achievement_active_key = self.Entries[1] and self.Entries[1].key or nil
-            end
         end
-
-        self:RefreshList()
-        self:RefreshDetail()
     end
 
     root:UpdateValues()
 end
+
+hg.StaticMenu = hg.StaticMenu or {}
+hg.StaticMenu.DrawAchievements = hg.DrawAchievmentsMenu
 
 local time_wait = 0
 function hg.achievements.LoadAchievements()
@@ -864,7 +518,7 @@ net.Receive("hg_NewAchievement",function()
 	surface.PlaySound("homigrad/vgui/achievement_earned.wav")
 end)
 
-local ach_clr1 , ach_clr2 = Color(200,25,25), Color(100,25,25)
+local ach_clr1 , ach_clr2 = Color(40,40,44), Color(24,24,26)
 hook.Add("HUDPaint","hg_NewAchievement", function()
     local frametime = FrameTime() * 10
     for i = 1, #AchTable do
@@ -879,11 +533,11 @@ hook.Add("HUDPaint","hg_NewAchievement", function()
         local HPos = ScrH() - ( HSize * ach.Lerp )
         draw.RoundedBox( 0, 2, HPos + 2, WSize - 4, HSize - 4, ach_clr2 )
 		
-		surface.SetDrawColor(155, 0, 0, 255)
+		surface.SetDrawColor(70, 70, 74, 255)
 		surface.SetMaterial(gradient_u)
 		surface.DrawTexturedRect( 0, HPos, WSize, HSize )
 	
-		surface.SetDrawColor( 150, 0, 0, 255)
+		surface.SetDrawColor( 215, 215, 220, 255)
 		surface.DrawOutlinedRect( 0, HPos, WSize, HSize, 2.5 )
 
         surface.SetFont("HomigradFontMedium")

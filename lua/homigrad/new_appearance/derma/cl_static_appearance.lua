@@ -3,15 +3,15 @@ local APmodule = hg.Appearance
 local PANEL = {}
 
 local colors = {}
-colors.secondary = Color(25,25,35,195)
+colors.secondary = Color(25,25,28,195)
 colors.mainText = Color(255,255,255,255)
 colors.secondaryText = Color(45,45,45,125)
-colors.selectionBG = Color(20,130,25,225)
+colors.selectionBG = Color(86,86,92,225)
 colors.highlightText = Color(120,35,35)
 colors.presetBG = Color(35,35,45,220)
 colors.presetBorder = Color(80,80,100,255)
 colors.presetHover = Color(50,50,65,240)
-colors.scrollbarBG = Color(20,20,30,200)
+colors.scrollbarBG = Color(20,20,23,200)
 colors.scrollbarGrip = Color(70,70,90,255)
 colors.scrollbarGripHover = Color(100,100,130,255)
 colors.scrollbarBorder = Color(100,100,120,200)
@@ -110,7 +110,7 @@ local function CreateStyledScrollPanel(parent)
     return scroll
 end
 
-local clr_ico, clr_menu = Color(30, 30, 40, 255), Color(15, 15, 20, 250)
+local clr_ico, clr_menu = Color(30, 30, 33, 255), Color(15, 15, 17, 250)
 local function CreateStyledAccessoryMenu(parent, title)
     local menu = vgui.Create("DFrame")
     menu:SetTitle(title or "")
@@ -221,7 +221,7 @@ local function CreateStyledAccessoryMenu(parent, title)
         
         function ico:Paint(w, h)
             local borderCol = self.bIsHovered and colors.scrollbarGripHover or colors.scrollbarBorder
-            draw.RoundedBox(4, 0, 0, w, h, Color(30, 30, 40, 255))
+            draw.RoundedBox(4, 0, 0, w, h, Color(30, 30, 33, 255))
             surface.SetDrawColor(borderCol)
             surface.DrawOutlinedRect(0, 0, w, h, 1)
             
@@ -281,7 +281,7 @@ end
 -- Look shared with the main esc menu (slanted dark panels, numbered bars)
 -- ---------------------------------------------------------------------------
 local UI_FONT = "Arial" -- change to any font installed on your clients
-local SLOPE = 0 -- 0 = straight edges (same as the main menu)
+local SLOPE = 90 / 1080 -- same lean as the main menu (0 = straight edges)
 
 local function S(n)
     return math.floor(n * ScrH() / 1080 + 0.5)
@@ -307,9 +307,9 @@ end
 hook.Add("OnScreenSizeChanged", "ZCity_Appearance_UIFonts", CreateAppearanceFonts)
 CreateAppearanceFonts()
 
-local ap_panel = Color(21, 22, 27, 248)
-local ap_text = Color(236, 238, 242)
-local ap_text_dim = Color(152, 155, 163)
+local ap_panel = Color(20, 20, 22, 248)
+local ap_text = Color(238, 238, 241)
+local ap_text_dim = Color(154, 154, 160)
 
 local function DrawSlanted(x, y, w, h)
     draw.NoTexture()
@@ -485,7 +485,7 @@ local appearance_color_text = Color(225,225,225)
 local appearance_color_text_dim = Color(160,160,160)
 local appearance_color_dim = Color(60,60,60,180)
 local appearance_clr_1 = Color(100,100,100,35)
-local appearance_clr_verygray = Color(10,10,19,235)
+local appearance_clr_verygray = Color(10,10,12,235)
 local appearance_gradient_right = Color(18,18,18,65)
 local appearance_preview_shift_x = 230
 local appearance_preview_shift_y = 140
@@ -561,8 +561,12 @@ local function AppearanceValueEqual(a, b)
     return a == b
 end
 
-local function CreateAppearanceTextButton(pParent, strTitle, fnClick, fnIsActive)
+local function CreateAppearanceTextButton(pParent, strTitle, fnClick, fnIsActive, bNoNumber)
     local btn = vgui.Create("DButton", pParent)
+    if pParent.IsSidebar and not bNoNumber then
+        pParent.NumberCount = (pParent.NumberCount or 0) + 1
+        btn.Number = pParent.NumberCount
+    end
     btn:SetText("")
     btn:SetCursor("hand")
     btn:Dock(TOP)
@@ -604,7 +608,12 @@ local function CreateAppearanceTextButton(pParent, strTitle, fnClick, fnIsActive
         end
 
         local v = Lerp(hl, 205, 255)
-        draw.SimpleText(string.upper(strTitle), "ZC_AP_Item", S(22), h / 2, Color(v, v, v), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        local textX = S(22)
+        if self.Number then
+            draw.SimpleText(string.format("%02d", self.Number), "ZC_AP_Tiny", S(20), h / 2, ap_text_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            textX = S(58)
+        end
+        draw.SimpleText(string.upper(strTitle), "ZC_AP_Item", textX, h / 2, Color(v, v, v), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         return true
     end
 
@@ -617,7 +626,7 @@ local function CreateAppearanceInfoRow(pParent, strTitle, fnValue)
     row:SetTall(MenuUnit(56))
     row:DockMargin(MenuUnit(10), MenuUnit(4), MenuUnit(10), MenuUnit(4))
     row.Paint = function(self, w, h)
-        surface.SetDrawColor(20, 20, 30, 120)
+        surface.SetDrawColor(20, 20, 23, 120)
         surface.DrawRect(0, 0, w, h)
         surface.SetDrawColor(appearance_color_white.r, appearance_color_white.g, appearance_color_white.b, 90)
         surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
@@ -627,224 +636,357 @@ local function CreateAppearanceInfoRow(pParent, strTitle, fnValue)
     return row
 end
 
-function PANEL:Paint(w,h)
-    -- background (dim + blur) is drawn by the main menu behind this panel
+
+-- ---------------------------------------------------------------------------
+-- The page (Static UI "Customize" mockup)
+--
+-- It is a docked page of the esc menu: the selector stays on the left, this panel sits next to it, and the character
+-- stands on the right of it and can be dragged to turn. Tabs on top, 4 x 2 cards per page, player colour at the bottom.
+-- ---------------------------------------------------------------------------
+local CARD_COLS = 5
+local CARD_ROWS = 2
+local PER_PAGE = CARD_COLS * CARD_ROWS
+
+local PLAYER_COLOURS = {
+    Color(255, 255, 255), Color(200, 200, 204), Color(150, 150, 156), Color(96, 96, 102), Color(52, 52, 58),
+    Color(176, 52, 52), Color(205, 120, 52), Color(214, 190, 76), Color(76, 150, 86), Color(64, 120, 176),
+    Color(120, 84, 170), Color(205, 120, 160),
+}
+
+-- camera of the character preview (same numbers as the main menu for the full body, closer for head / feet)
+-- seen = how many game units, top to bottom, fit in the picture (the fov follows from the size of the preview, so the
+-- whole character is always inside the picture and nothing is cut off)
+local PREVIEW_VIEWS = {
+    full = {pos = Vector(100, 0, 55), ang = Angle(11, 180, 0), seen = 94},
+    head = {pos = Vector(100, 0, 66), ang = Angle(0, 180, 0), seen = 46},
+    feet = {pos = Vector(100, 0, 14), ang = Angle(0, 180, 0), seen = 54},
+}
+
+local function CreatePageFonts()
+    local function make(name, size, weight)
+        surface.CreateFont(name, {font = UI_FONT, size = S(size), weight = weight, antialias = true, extended = true})
+    end
+    make("ZC_AP2_Tab", 15, 700)
+    make("ZC_AP2_Sub", 14, 700)
+    make("ZC_AP2_Card", 19, 600)
+    make("ZC_AP2_Cap", 12, 700)
+    make("ZC_AP2_Hint", 13, 700)
+end
+hook.Add("OnScreenSizeChanged", "Static_AppearancePageFonts", CreatePageFonts)
+CreatePageFonts()
+
+local gradDown = Material("vgui/gradient-d")
+
+local function FirstLine(str)
+    return str and string.match(str, "^[^\n]*") or nil
 end
 
-function PANEL:GetCurrentModelData()
-    if not self.AppearanceTable then return end
-    return APmodule.PlayerModels[1][self.AppearanceTable.AModel] or APmodule.PlayerModels[2][self.AppearanceTable.AModel]
+local function DrawTriangle(cx, cy, size, pointRight, col)
+    draw.NoTexture()
+    surface.SetDrawColor(col)
+    local d = pointRight and 1 or -1
+    local pts = {
+        {x = cx - d * size * 0.5, y = cy - size * 0.6},
+        {x = cx + d * size * 0.5, y = cy},
+        {x = cx - d * size * 0.5, y = cy + size * 0.6},
+    }
+    surface.DrawPoly(pts)
+    surface.DrawPoly({pts[3], pts[2], pts[1]}) -- DrawPoly only fills one winding
 end
 
-function PANEL:SyncSharedPreview()
-    local parent = self:GetParent()
-    local luaMenu = IsValid(parent) and parent:GetParent()
-    if not IsValid(luaMenu) or not IsValid(luaMenu.previewModel) then return end
-    self.SharedMenu = luaMenu
-    self.SharedPreview = luaMenu.previewModel
-    self.SharedPreviewHolder = luaMenu.previewHolder
-    if not self.SharedPreviewOriginal then
-        local baseAppearance = luaMenu.previewModel.AppearanceTable
-        if not baseAppearance and luaMenu.GetPreviewAppearance then
-            baseAppearance = select(1, luaMenu:GetPreviewAppearance())
-        end
-        self.SharedPreviewOriginal = table.Copy(baseAppearance or self.AppearanceTable or {})
-    end
-    luaMenu.previewModel.AppearanceTable = self.AppearanceTable
-    luaMenu.previewModel:SetVisible(true)
-    luaMenu.previewModel:SetAlpha(255)
-    luaMenu.previewModel.EntityAngleOverride = self.PreviewRotated and Angle(0, 180, 0) or nil
-    luaMenu.previewModel.SequenceNameOverride = nil
-    luaMenu.previewModel.SequencePlaybackRate = nil
-    luaMenu.previewModel.ActiveSequenceName = nil
-    luaMenu.previewModel.CamPosOverride = appearance_preview_cam_pos
-    luaMenu.previewModel.FOVOverride = appearance_preview_fov
-    luaMenu.previewModel.LookAngOverride = appearance_preview_look_ang
-    if IsValid(luaMenu.previewHolder) then
-        if not self.SharedPreviewHolderOriginal then
-            self.SharedPreviewHolderOriginal = {
-                x = luaMenu.previewHolder.TargetX or luaMenu.previewHolder:GetX(),
-                y = luaMenu.previewHolder.TargetY or luaMenu.previewHolder:GetY(),
-                w = luaMenu.previewHolder:GetWide(),
-                h = luaMenu.previewHolder:GetTall(),
-                closedY = luaMenu.previewHolder.ClosedY
-            }
-        end
-        local targetX = (self.AppearancePreviewX or luaMenu.previewHolder:GetX()) - math.floor((self.PreviewSelectorShiftX or 0) * (self.SelectorOpenLerp or 0))
-        local targetY = self.AppearancePreviewY or luaMenu.previewHolder:GetY()
-        luaMenu.previewHolder.TargetX = targetX
-        luaMenu.previewHolder.TargetY = targetY
-        luaMenu.previewHolder.AppearanceFollow = true
-        luaMenu.previewHolder:SetVisible(true)
-        luaMenu.previewHolder:SetAlpha(255)
-        luaMenu.previewHolder:MoveToFront()
-    end
-end
-
-function PANEL:RestoreSharedPreview()
-    if not IsValid(self.SharedPreview) then return end
-    self.SharedPreview.AppearanceTable = table.Copy(self.SharedPreviewOriginal or self.AppearanceTable or {})
-    self.SharedPreview.EntityAngleOverride = nil
-    self.SharedPreview.SequenceNameOverride = nil
-    self.SharedPreview.SequencePlaybackRate = nil
-    self.SharedPreview.ActiveSequenceName = nil
-    self.SharedPreview.CamPosOverride = nil
-    self.SharedPreview.FOVOverride = nil
-    self.SharedPreview.LookAngOverride = nil
-    if IsValid(self.SharedPreviewHolder) and self.SharedPreviewHolderOriginal then
-        self.SharedPreviewHolder.AppearanceFollow = false
-        self.SharedPreviewHolder.TargetX = self.SharedPreviewHolderOriginal.x
-        self.SharedPreviewHolder.TargetY = self.SharedPreviewHolderOriginal.y
-        self.SharedPreviewHolder:SetSize(self.SharedPreviewHolderOriginal.w, self.SharedPreviewHolderOriginal.h)
-        self.SharedPreviewHolder.ClosedY = self.SharedPreviewHolderOriginal.closedY
-        self.SharedPreviewHolder:MoveTo(self.SharedPreviewHolderOriginal.x, self.SharedPreviewHolderOriginal.y, appearance_return_move_time, 0, 0, function()
-            if IsValid(self.SharedPreviewHolder) then
-                self.SharedPreviewHolder:SetPos(self.SharedPreviewHolderOriginal.x, self.SharedPreviewHolderOriginal.y)
-            end
-        end)
-    end
-end
-
-function PANEL:ReturnToMenu()
-    self.RestoringToMenu = true
-    self.SelectorOpenLerp = 0
-    self:RestoreSharedPreview()
-    local parent = self:GetParent()
-    local luaMenu = IsValid(parent) and parent:GetParent()
-    if IsValid(luaMenu) and luaMenu.UseDefaultMenuMusic then
-        luaMenu:UseDefaultMenuMusic()
-    end
-    if IsValid(parent) then
-        parent:AlphaTo(0, 0.2, 0, function()
-            if IsValid(parent) then
-                parent:Remove()
-            end
-        end)
-    end
-    if IsValid(luaMenu) then
-        for _, child in ipairs(luaMenu:GetChildren()) do
-            if child ~= parent then
-                child:SetVisible(true)
-                child:AlphaTo(255, 0.2, 0)
-            end
-        end
-        if luaMenu.ResetCurrentPanel then
-            luaMenu:ResetCurrentPanel()
+local function CircleOutline(cx, cy, r, col, thick)
+    surface.SetDrawColor(col)
+    local segs = 56
+    for t = 0, (thick or 1) - 1 do
+        local rr = r - t
+        local px, py = cx + rr, cy
+        for i = 1, segs do
+            local a = (i / segs) * math.pi * 2
+            local x, y = cx + math.cos(a) * rr, cy + math.sin(a) * rr
+            surface.DrawLine(px, py, x, y)
+            px, py = x, y
         end
     end
 end
 
-function PANEL:PostInit()
-    local main = self
-    self:SetBorder(false)
-    self:SetDraggable(false)
-    self:ShowCloseButton(false)
-    if IsValid(self.btnClose) then
-        self.btnClose:SetVisible(false)
-        self.btnClose:SetMouseInputEnabled(false)
-    end
-    local parent = self:GetParent()
-    local luaMenu = IsValid(parent) and parent:GetParent()
-    if IsValid(luaMenu) and luaMenu.UseAppearanceMenuMusic then
-        luaMenu:UseAppearanceMenuMusic()
-    end
-    self.AppearanceTable = table.Copy(self.AppearanceTable or hg.Appearance.LoadAppearanceFile(hg.Appearance.SelectedAppearance:GetString()) or APmodule.GetRandomAppearance())
-    self.AppearanceTable.AAttachments = self.AppearanceTable.AAttachments or {"none", "none", "none", "none", "none", "none"}
-    self.AppearanceTable.AClothes = self.AppearanceTable.AClothes or {}
-    self.AppearanceTable.ABodygroups = self.AppearanceTable.ABodygroups or {}
-    self.AppearanceTable.AColor = self.AppearanceTable.AColor or color_white
-    self.PreviewRotated = false
-    self.ActiveSection = "Model"
-    self.SelectorOpenLerp = 0
-    self.PreviewSelectorShiftX = MenuUnit(appearance_preview_selector_shift_x)
+-- centred pager: (<) PAGE n / N (>), each arrow inside a circle outline
+-- getState() -> page, pageCount ; go(delta) changes the page
+local PAGER_H = 72
+local function BuildPager(footer, K, getState, go, leftText)
+    local U, c = K.U, K.c
+    local size = U(52)
 
-    local nameEntry
-    local previewNameLabel
-    local selectorPanel
-    local selectorHeaderTitle
-    local selectorHeaderHint
-    local selectorContent
-    local currentSelectorSection
-    local CloseSelectorPanel
-    local savedAppearanceSnapshot
-    local unsavedOverlay
-
-    local function CloseAllAccessoryMenus()
-    end
-
-    local function AddSelectorTextRow(parent, strTitle, fnIsActive, fnClick, strTooltip)
-        local row = vgui.Create("DLabel", parent)
-        row:Dock(TOP)
-        row:SetTall(MenuUnit(42))
-        row:DockMargin(MenuUnit(12), MenuUnit(2), MenuUnit(12), 0)
-        row:SetFont("ZCity_Menu_Settings_Small")
-        row:SetText("")
-        row:SetMouseInputEnabled(true)
-        row.Title = strTitle
-        if strTooltip and strTooltip != "" then
-            row:SetTooltip(strTooltip)
-        end
-        function row:DoClick()
-            if fnClick then
-                fnClick()
+    local function Arrow(pointRight, delta)
+        local btn = vgui.Create("DButton", footer)
+        btn:SetText("")
+        btn:SetCursor("hand")
+        btn:SetSize(size, size)
+        btn.Paint = function(this, w, h)
+            local page, count = getState()
+            local usable = (delta < 0 and page > 1) or (delta > 0 and page < count)
+            local hot = usable and this:IsHovered()
+            local a = usable and (hot and 255 or 200) or 70
+            if hot then
+                draw.NoTexture()
+                surface.SetDrawColor(255, 255, 255, 22)
+                local pts = {}
+                for i = 0, 31 do
+                    local ang = (i / 32) * math.pi * 2
+                    pts[#pts + 1] = {x = w / 2 + math.cos(ang) * (w / 2 - 2), y = h / 2 + math.sin(ang) * (h / 2 - 2)}
+                end
+                surface.DrawPoly(pts)
+                local rev = {}
+                for i = #pts, 1, -1 do rev[#rev + 1] = pts[i] end
+                surface.DrawPoly(rev)
             end
-        end
-        function row:Think()
-            self.IsActive = fnIsActive and fnIsActive() or false
-            self.HoverLerp = LerpFT(0.2, self.HoverLerp or 0, self:IsHovered() and 1 or 0)
-            self.LineLerp = LerpFT(0.2, self.LineLerp or 0, (self:IsHovered() or self.IsActive) and 1 or 0)
-        end
-        function row:Paint(w, h)
-            local isHovered = self:IsHovered()
-            local flash = isHovered and (0.5 + 0.5 * math.sin(CurTime() * 10)) or 0
-            local textColor = appearance_color_text
-            local outlineColor = Color(0, 0, 0, 255)
-            if self.IsActive then
-                textColor = appearance_color_white
-            end
-            if isHovered then
-                local v = 175 + flash * 80
-                textColor = Color(v, v, v, 255)
-                local inv = 255 - v
-                outlineColor = Color(inv, inv, inv, 255)
-            end
-            draw.SimpleText(self.Title, self:GetFont(), 0, h * 0.5, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            if self.LineLerp and self.LineLerp > 0.01 then
-                surface.SetDrawColor(255, 255, 255, 255 * self.LineLerp)
-                local tw, th = surface.GetTextSize(self.Title)
-                surface.DrawRect(0, h * 0.5 + th * 0.5, tw * self.LineLerp, math.max(1, MenuUnit(1)))
-            end
+            draw.NoTexture()
+            CircleOutline(w / 2, h / 2, w / 2 - 2, Color(255, 255, 255, a), 2)
+            DrawTriangle(w / 2 + (pointRight and U(2) or -U(2)), h / 2, U(18), pointRight, Color(255, 255, 255, a))
             return true
         end
-        return row
+        btn.DoClick = function()
+            local page, count = getState()
+            if math.Clamp(page + delta, 1, count) ~= page then
+                surface.PlaySound("ui/rem_select.wav")
+                go(delta)
+            end
+        end
+        return btn
+    end
+    local prevButton, nextButton = Arrow(false, -1), Arrow(true, 1)
+
+    local textHalf = U(95)
+    footer.PerformLayout = function(this, w, h)
+        prevButton:SetPos(w / 2 - textHalf - size, (h - size) / 2)
+        nextButton:SetPos(w / 2 + textHalf, (h - size) / 2)
+    end
+    footer.Paint = function(this, w, h)
+        K.Box(0, 0, w, 1, c.line)
+        local page, count = getState()
+        K.Text("PAGE " .. page .. " / " .. count, "ZC_K_Mid", w / 2, h / 2, c.text or color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        if leftText then
+            local txt = leftText()
+            if txt then K.Text(txt, "ZC_K_Kicker", U(2), h / 2, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER) end
+        end
+    end
+end
+
+local function BuildAppearancePage(page, menu)
+    local K = hg.UIKit
+    if not K then
+        ErrorNoHalt("[Static] appearance page: the UI kit is not loaded (cl_menu_0kit.lua)\n")
+        return
+    end
+    local U, c = K.U, K.c
+
+    local W, H = page:GetWide(), page:GetTall()
+    local regionW = U(560) -- the left part of the screen is the character, the plate with the pages starts here
+    local plateEdge = function(y) return regionW + SLOPE * y end
+
+    page.Paint = function(this, w, h)
+        -- the plate (leans the same way as the esc menu bars), its light edge, a soft light behind the cards
+        surface.SetDrawColor(14, 14, 16, 246)
+        K.Poly({{x = regionW, y = 0}, {x = w, y = 0}, {x = w, y = h}, {x = plateEdge(h), y = h}})
+        surface.SetMaterial(gradDown)
+        surface.SetDrawColor(34, 34, 40, 110)
+        surface.DrawTexturedRect(regionW, 0, w - regionW, h)
+        surface.SetDrawColor(255, 255, 255, 255)
+        K.Poly({{x = regionW, y = 0}, {x = regionW + U(4), y = 0}, {x = plateEdge(h) + U(4), y = h}, {x = plateEdge(h), y = h}})
     end
 
-    local function CardIsInView(panel, scroll)
-        local _, y = panel:LocalToScreen(0, 0)
-        local _, sy = scroll:LocalToScreen(0, 0)
-        return y + panel:GetTall() > sy - S(40) and y < sy + scroll:GetTall() + S(40)
+    local contentX = math.floor(plateEdge(H)) + U(44)
+    local root = vgui.Create("DPanel", page)
+    root:SetPos(contentX, U(34))
+    root:SetSize(W - contentX - U(70), H - U(68))
+    root.Paint = function() end
+
+    local ui = {menu = menu, root = root, page = page}
+    ui.AppearanceTable = table.Copy(hg.Appearance.LoadAppearanceFile(hg.Appearance.SelectedAppearance:GetString()) or APmodule.GetRandomAppearance())
+    ui.AppearanceTable.AAttachments = ui.AppearanceTable.AAttachments or {"none", "none", "none", "none", "none", "none"}
+    ui.AppearanceTable.AClothes = ui.AppearanceTable.AClothes or {}
+    ui.AppearanceTable.ABodygroups = ui.AppearanceTable.ABodygroups or {}
+    ui.AppearanceTable.AColor = ui.AppearanceTable.AColor or color_white
+    ui.PreviewYaw = 0
+    ui.Tab = nil
+    ui.Sub = 1
+    ui.Page = 1
+    ui.Items = {}
+    ui.Cards = {}
+
+    local nameEntry, tabsRow, subsRow, countLabel, gridArea, footer
+    local savedSnapshot
+    local Sync, ShowPage, SelectTab, RefreshTab
+    local OpenPresetBrowser, TryExit, OpenColourPicker
+
+    local function modelData()
+        local at = ui.AppearanceTable
+        return APmodule.PlayerModels[1][at.AModel] or APmodule.PlayerModels[2][at.AModel]
     end
 
-    local function CreateCardGrid(scroll)
-        local layout = vgui.Create("DIconLayout", scroll)
-        layout:Dock(TOP)
-        layout:DockMargin(S(14), S(10), S(8), S(10))
-        layout:SetSpaceX(S(12))
-        layout:SetSpaceY(S(12))
-        return layout
+    local function ClothesValue(key)
+        return ui.AppearanceTable.AClothes and ui.AppearanceTable.AClothes[key] or "normal"
     end
 
-    local function GetCardSize()
-        local avail = selectorPanel:GetWide() - S(14) - S(8) - ScreenScale(4) - S(8)
-        local w = math.floor((avail - S(12)) / 2)
-        return w, S(252)
+    local function AttachmentValue(id)
+        local value = ui.AppearanceTable.AAttachments and ui.AppearanceTable.AAttachments[id]
+        return value and value ~= "" and value or "none"
     end
 
+    -- -----------------------------------------------------------------------
+    -- the shared character preview of the esc menu
+    -- -----------------------------------------------------------------------
+    function Sync()
+        if not IsValid(menu) then return end
+        local pm = menu.previewModel
+        if not IsValid(pm) then return end
+
+        if not ui.PreviewOriginal then
+            local base = pm.AppearanceTable
+            if not base and menu.GetPreviewAppearance then
+                base = select(1, menu:GetPreviewAppearance())
+            end
+            ui.PreviewOriginal = table.Copy(base or ui.AppearanceTable)
+        end
+
+        pm.AppearanceTable = ui.AppearanceTable
+        pm:SetVisible(true)
+        pm:SetAlpha(255)
+        pm.EntityAngleOverride = Angle(0, ui.PreviewYaw or 0, 0)
+        pm.SequenceNameOverride = nil
+        pm.SequencePlaybackRate = nil
+        pm.ActiveSequenceName = nil
+
+        local holder = menu.previewHolder
+        if IsValid(holder) then
+            if not ui.HolderOriginal then
+                ui.HolderOriginal = {
+                    x = holder.TargetX or holder:GetX(),
+                    y = holder.TargetY or holder:GetY(),
+                    w = holder:GetWide(),
+                    h = holder:GetTall(),
+                }
+            end
+            -- a big picture so no part of the character is cut off (the old one was only as big as the main screen's)
+            if ui.HolderW and (holder:GetWide() ~= ui.HolderW or holder:GetTall() ~= ui.HolderH) then
+                holder:SetSize(ui.HolderW, ui.HolderH)
+            end
+            holder.TargetX = ui.HolderX or holder.TargetX
+            holder.TargetY = ui.HolderY or ui.HolderOriginal.y
+            holder.AppearanceFollow = true
+            holder:SetVisible(true)
+            holder:SetAlpha(255)
+            holder:MoveToFront()
+            if IsValid(ui.rotate) then ui.rotate:MoveToFront() end
+            if IsValid(ui.presets) then ui.presets:MoveToFront() end
+            if IsValid(ui.prompt) then ui.prompt:MoveToFront() end
+        end
+    end
+
+    -- called when the page closes (another bar clicked, Return, menu closed): the character goes back where it was
+    function ui.Release(hideCharacter)
+        if ui.Released then return end
+        ui.Released = true
+
+        local pm = IsValid(menu) and menu.previewModel
+        if IsValid(pm) then
+            pm.AppearanceTable = table.Copy(ui.PreviewOriginal or ui.AppearanceTable)
+            pm.EntityAngleOverride = nil
+            pm.SequenceNameOverride = nil
+            pm.SequencePlaybackRate = nil
+            pm.ActiveSequenceName = nil
+            pm.CamPosOverride = nil
+            pm.FOVOverride = nil
+            pm.LookAngOverride = nil
+        end
+
+        local holder = IsValid(menu) and menu.previewHolder
+        if IsValid(holder) and ui.HolderOriginal then
+            holder.AppearanceFollow = false
+            holder:SetSize(ui.HolderOriginal.w, ui.HolderOriginal.h)
+            holder.TargetX = ui.HolderOriginal.x
+            holder.TargetY = ui.HolderOriginal.y
+            holder.DockHidden = hideCharacter and true or false
+        end
+
+        if IsValid(ui.rotate) then ui.rotate:Remove() end
+        if IsValid(ui.mixer) then ui.mixer:Remove() end
+        if IsValid(ui.presets) then ui.presets:Remove() end
+        if IsValid(ui.prompt) then ui.prompt:Remove() end
+        if IsValid(ui.colourPopup) then ui.colourPopup:Remove() end
+        if IsValid(ui.colourCatcher) then ui.colourCatcher:Remove() end
+        if IsValid(menu) then
+            if menu.AppearanceUI == ui then menu.AppearanceUI = nil end
+            if menu.UseDefaultMenuMusic then menu:UseDefaultMenuMusic() end
+        end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- appearance data
+    -- -----------------------------------------------------------------------
+    local function UpdateAppearance(tbl)
+        ui.AppearanceTable = table.Copy(tbl or ui.AppearanceTable or {})
+        local at = ui.AppearanceTable
+        at.AAttachments = at.AAttachments or {"none", "none", "none", "none", "none", "none"}
+        at.AClothes = at.AClothes or {}
+        at.ABodygroups = at.ABodygroups or {}
+        at.AColor = at.AColor or color_white
+        local data = modelData()
+        if data and data.mdl then
+            local facemapKey = hg.Appearance.FacemapsModels and hg.Appearance.FacemapsModels[data.mdl]
+            local facemapSet = facemapKey and hg.Appearance.FacemapsSlots[facemapKey]
+            if facemapSet and not facemapSet[at.AFacemap] then
+                at.AFacemap = "Default"
+            end
+        end
+        if IsValid(nameEntry) and nameEntry:GetValue() ~= (at.AName or "") then
+            nameEntry:SetText(at.AName or "")
+        end
+        Sync()
+    end
+
+    local function ApplyAppearance()
+        hg.Appearance.CreateAppearanceFile(hg.Appearance.SelectedAppearance:GetString(), ui.AppearanceTable)
+        net.Start("OnlyGet_Appearance")
+            net.WriteTable(ui.AppearanceTable)
+        net.SendToServer()
+        ui.PreviewOriginal = table.Copy(ui.AppearanceTable)
+        savedSnapshot = BuildComparableAppearanceTable(ui.AppearanceTable)
+        surface.PlaySound(SOUND_APPEARANCE_SUCCESS)
+    end
+
+    local function HasUnsavedChanges()
+        return not AppearanceValueEqual(savedSnapshot or {}, BuildComparableAppearanceTable(ui.AppearanceTable))
+    end
+
+    local function SetColour(col)
+        ui.AppearanceTable.AColor = Color(col.r, col.g, col.b)
+        Sync()
+    end
+
+    local function SaveCurrentPreset()
+        Derma_StringRequest("Save Preset", "Preset name", ui.AppearanceTable.AName or "", function(presetName)
+            if not isstring(presetName) then return end
+            presetName = string.Trim(presetName)
+            if presetName == "" or #presetName < 2 then
+                surface.PlaySound("buttons/button10.wav")
+                notification.AddLegacy("Enter a preset name (min 2 chars)", NOTIFY_ERROR, 3)
+                return
+            end
+            presetName = string.gsub(presetName, "[^%w%s_-]", "")
+            SavePreset(presetName, ui.AppearanceTable)
+            surface.PlaySound("buttons/button14.wav")
+            notification.AddLegacy("Preset '" .. presetName .. "' saved!", NOTIFY_GENERIC, 3)
+        end)
+    end
+
+    -- -----------------------------------------------------------------------
+    -- cards
+    -- -----------------------------------------------------------------------
     -- Dresses a preview entity the way the real player would look with one setting swapped.
-    local function ApplyCardLook(view, ent, modelData, ov)
+    local function ApplyCardLook(view, ent, data, ov, atOverride)
         ov = ov or {}
-        local at = main.AppearanceTable or {}
-        local sexID = modelData.sex and 2 or 1
+        local at = atOverride or ui.AppearanceTable or {}
+        local sexID = data.sex and 2 or 1
         local list = hg.Appearance.Clothes[sexID] or {}
 
         view.Mats = view.Mats or ent:GetMaterials()
@@ -852,7 +994,7 @@ function PANEL:PostInit()
         local mats = view.Mats
 
         ent:SetSubMaterial()
-        for k, matName in pairs(modelData.submatSlots or {}) do
+        for k, matName in pairs(data.submatSlots or {}) do
             local slot = 1
             for i = 1, #mats do
                 if mats[i] == matName then
@@ -865,7 +1007,7 @@ function PANEL:PostInit()
         end
 
         local face = ov.facemap or at.AFacemap
-        local facemapSlot = hg.Appearance.FacemapsModels and hg.Appearance.FacemapsModels[modelData.mdl]
+        local facemapSlot = hg.Appearance.FacemapsModels and hg.Appearance.FacemapsModels[data.mdl]
         if facemapSlot then
             for i = 1, #mats do
                 local fm = hg.Appearance.FacemapsSlots[mats[i]]
@@ -879,10 +1021,10 @@ function PANEL:PostInit()
         local current = at.ABodygroups or {}
         for _, bg in ipairs(view.BodyGroups) do
             local val = (ov.bodygroupName == bg.name) and ov.bodygroupVal or current[bg.name]
-            local data = val and bgTable[bg.name] and bgTable[bg.name][sexID] and bgTable[bg.name][sexID][val]
-            if data then
+            local entry = val and bgTable[bg.name] and bgTable[bg.name][sexID] and bgTable[bg.name][sexID][val]
+            if entry then
                 for i = 0, #bg.submodels do
-                    if data[1] == bg.submodels[i] then
+                    if entry[1] == bg.submodels[i] then
                         ent:SetBodygroup(bg.id, i)
                         break
                     end
@@ -890,23 +1032,21 @@ function PANEL:PostInit()
             end
         end
 
-        local c = at.AColor or color_white
+        local col = at.AColor or color_white
         view.PlayerVec = view.PlayerVec or Vector(1, 1, 1)
-        view.PlayerVec:SetUnpacked((c.r or 255) / 255, (c.g or 255) / 255, (c.b or 255) / 255)
+        view.PlayerVec:SetUnpacked((col.r or 255) / 255, (col.g or 255) / 255, (col.b or 255) / 255)
         ent:SetNWVector("PlayerColor", view.PlayerVec)
     end
 
-    -- opts: title, subtitle, tooltip, isActive(), onClick(), model, camera (CARD_VIEWS entry),
-    --       modelData + overrides (dress a player model), accessory (accessory data), isNone
-    local function AddSelectorCard(layout, scroll, opts)
-        local cardW, cardH = GetCardSize()
-        local viewH = cardH - S(58)
+    local LABEL_H = U(64)
 
-        local card = vgui.Create("DButton", layout)
-        card:SetSize(cardW, cardH)
+    -- opts: title, subtitle, tooltip, isActive(), onClick(), model, camera (CARD_VIEWS entry),
+    --       modelData + overrides (dress a player model), accessory (accessory data), isNone, icon, glove
+    local function AddCard(parent, opts)
+        local card = vgui.Create("DButton", parent)
         card:SetText("")
         card:SetCursor("hand")
-        if opts.tooltip and opts.tooltip != "" then
+        if opts.tooltip and opts.tooltip ~= "" then
             card:SetTooltip(opts.tooltip)
         end
         card.HoverLerp = 0
@@ -914,9 +1054,7 @@ function PANEL:PostInit()
         card.Spin = 0
 
         function card:DoClick()
-            if opts.onClick then
-                opts.onClick()
-            end
+            if opts.onClick then opts.onClick() end
         end
 
         function card:OnCursorEntered()
@@ -926,8 +1064,6 @@ function PANEL:PostInit()
         local view
         if opts.model then
             view = vgui.Create("DModelPanel", card)
-            view:SetPos(0, 0)
-            view:SetSize(cardW, viewH)
             view:SetMouseInputEnabled(false)
             view:SetModel(opts.model)
             view:SetAmbientLight(Color(120, 120, 124))
@@ -944,8 +1080,9 @@ function PANEL:PostInit()
             function view:PreDrawModel(ent)
                 local acc = opts.accessory
                 if acc and acc.bSetColor then
-                    local c = acc.vecColorOveride or (lply.GetPlayerColor and lply:GetPlayerColor() or lply:GetNWVector("PlayerColor", Vector(1, 1, 1)))
-                    render.SetColorModulation(c[1], c[2], c[3])
+                    local ply = LocalPlayer()
+                    local col = acc.vecColorOveride or (ply.GetPlayerColor and ply:GetPlayerColor() or ply:GetNWVector("PlayerColor", Vector(1, 1, 1)))
+                    render.SetColorModulation(col[1], col[2], col[3])
                 end
                 return true -- DModelPanel skips drawing the model unless this returns true
             end
@@ -982,7 +1119,7 @@ function PANEL:PostInit()
                     local acc = opts.accessory
                     local skin = acc.skin
                     if isfunction(skin) then
-                        local ok, value = pcall(skin, lply)
+                        local ok, value = pcall(skin, LocalPlayer())
                         skin = ok and value or 0
                     end
                     ent:SetSkin(skin or 0)
@@ -1004,6 +1141,13 @@ function PANEL:PostInit()
             end
         end
 
+        card.PerformLayout = function(self, w, h)
+            if IsValid(view) then
+                view:SetPos(0, 0)
+                view:SetSize(w, math.max(h - LABEL_H, 1))
+            end
+        end
+
         function card:Think()
             self.HoverLerp = LerpFT(0.2, self.HoverLerp or 0, self:IsHovered() and 1 or 0)
             self.IsActive = opts.isActive and opts.isActive() or false
@@ -1014,21 +1158,18 @@ function PANEL:PostInit()
                 hg.StaticGlovePreviewCard = self
             end
             self.Spin = self.Spin + RealFrameTime() * (opts.accessory and 28 or 40) * (opts.accessory and 1 or self.HoverLerp)
-            if IsValid(view) then
-                local visible = CardIsInView(self, scroll)
-                if view:IsVisible() != visible then
-                    view:SetVisible(visible)
-                end
-            end
         end
 
         function card:Paint(w, h)
-            local hl = self.HoverLerp or 0
-            surface.SetDrawColor(Lerp(hl, 28, 40), Lerp(hl, 30, 42), Lerp(hl, 36, 50), 245)
-            surface.DrawRect(0, 0, w, h)
-            -- view backdrop
-            surface.SetDrawColor(13, 14, 18, 255)
+            local hl, al = self.HoverLerp or 0, self.ActiveLerp or 0
+            local viewH = h - LABEL_H
+
+            -- picture area: dark with a soft light behind the item
+            surface.SetDrawColor(18, 18, 21, 255)
             surface.DrawRect(0, 0, w, viewH)
+            surface.SetMaterial(gradDown)
+            surface.SetDrawColor(60, 60, 68, 70 + 60 * hl)
+            surface.DrawTexturedRect(0, 0, w, viewH)
 
             if opts.icon then
                 local size = math.min(w, viewH) - S(24)
@@ -1038,15 +1179,25 @@ function PANEL:PostInit()
             end
 
             if opts.isNone then
-                local m = S(70)
-                surface.SetDrawColor(120, 125, 140, 255)
-                surface.DrawLine(m, m, w - m, viewH - m)
-                surface.DrawLine(w - m, m, m, viewH - m)
+                local cx, cy, r = w / 2, viewH / 2, math.min(w, viewH) * 0.24
+                surface.SetDrawColor(150, 150, 156, 255)
+                local steps = 28
+                for i = 0, steps - 1, 2 do
+                    local a1, a2 = (i / steps) * math.pi * 2, ((i + 1) / steps) * math.pi * 2
+                    surface.DrawLine(cx + math.cos(a1) * r, cy + math.sin(a1) * r, cx + math.cos(a2) * r, cy + math.sin(a2) * r)
+                end
+                local d = r * 0.5
+                surface.DrawLine(cx - d, cy - d, cx + d, cy + d)
+                surface.DrawLine(cx + d, cy - d, cx - d, cy + d)
             end
 
-            draw.SimpleText(opts.title, "ZC_AP_Card", S(12), viewH + S(17), ap_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            if opts.subtitle and opts.subtitle != "" then
-                draw.SimpleText(opts.subtitle, "ZC_AP_Tiny", S(12), viewH + S(40), ap_text_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            -- label band
+            local v = Lerp(math.max(al, hl * 0.5), 32, 46)
+            surface.SetDrawColor(v, v, v + 3, 255)
+            surface.DrawRect(0, viewH, w, LABEL_H)
+            K.Text(K.Fit(opts.title or "", "ZC_AP2_Card", w - U(24)), "ZC_AP2_Card", U(12), viewH + U(22), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            if opts.subtitle and opts.subtitle ~= "" then
+                K.Text(K.Fit(string.upper(opts.subtitle), "ZC_AP2_Cap", w - U(24)), "ZC_AP2_Cap", U(12), viewH + U(46), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             end
         end
 
@@ -1054,11 +1205,16 @@ function PANEL:PostInit()
             local a = self.ActiveLerp or 0
             if a > 0.01 then
                 surface.SetDrawColor(255, 255, 255, 255 * a)
-                surface.DrawRect(0, 0, w, S(3))
-                surface.DrawRect(0, h - S(3), w, S(3))
-                surface.DrawRect(0, 0, S(3), h)
-                surface.DrawRect(w - S(3), 0, S(3), h)
-                surface.DrawRect(w - S(24), S(10), S(12), S(12))
+                local t = U(2)
+                surface.DrawRect(0, 0, w, t)
+                surface.DrawRect(0, h - t, w, t)
+                surface.DrawRect(0, 0, t, h)
+                surface.DrawRect(w - t, 0, t, h)
+                surface.SetFont("ZC_AP2_Cap")
+                local tw = surface.GetTextSize("EQUIPPED")
+                local tagW, tagH = tw + U(18), U(18)
+                surface.DrawRect(w - tagW - t, t, tagW, tagH)
+                K.Text("EQUIPPED", "ZC_AP2_Cap", w - tagW / 2 - t, t + tagH / 2, Color(12, 12, 14, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
             elseif (self.HoverLerp or 0) > 0.01 then
                 surface.SetDrawColor(255, 255, 255, 90 * self.HoverLerp)
                 surface.DrawOutlinedRect(0, 0, w, h, 1)
@@ -1068,481 +1224,60 @@ function PANEL:PostInit()
         return card
     end
 
-    local function OpenSelectorPanel(strSection, strTitle, strHint, fnBuild)
-        if not IsValid(selectorPanel) or not IsValid(selectorContent) then return end
-        if currentSelectorSection == strSection and selectorPanel.TargetX == selectorPanel.OpenX then
-            currentSelectorSection = nil
-            main.ActiveSection = ""
-            CloseSelectorPanel()
-            return false
-        end
-        currentSelectorSection = strSection
-        main.ActiveSection = strSection
-        selectorContent:Clear()
-        selectorHeaderTitle:SetText(string.upper(strTitle))
-        selectorHeaderTitle:SizeToContents()
-        selectorHeaderHint:SetText(strHint or "")
-        selectorHeaderHint:SizeToContents()
-        local scroll = CreateStyledScrollPanel(selectorContent)
-        scroll:Dock(FILL)
-        scroll.Paint = function() end
-        if fnBuild then
-            fnBuild(scroll)
-        end
-        selectorPanel.TargetX = selectorPanel.OpenX
-        return true
-    end
-
-    CloseSelectorPanel = function()
-        if IsValid(selectorPanel) then
-            currentSelectorSection = nil
-            selectorPanel.TargetX = selectorPanel.ClosedX
-        end
-    end
-
-    local function GetClothesValue(key)
-        return main.AppearanceTable.AClothes and main.AppearanceTable.AClothes[key] or "normal"
-    end
-
-    local function GetAttachmentValue(id)
-        local value = main.AppearanceTable.AAttachments and main.AppearanceTable.AAttachments[id]
-        return value and value != "" and value or "none"
-    end
-
-    local function UpdateAppearance(tbl)
-        main.AppearanceTable = table.Copy(tbl or main.AppearanceTable or {})
-        main.AppearanceTable.AAttachments = main.AppearanceTable.AAttachments or {"none", "none", "none", "none", "none", "none"}
-        main.AppearanceTable.AClothes = main.AppearanceTable.AClothes or {}
-        main.AppearanceTable.ABodygroups = main.AppearanceTable.ABodygroups or {}
-        main.AppearanceTable.AColor = main.AppearanceTable.AColor or color_white
-        local modelData = main:GetCurrentModelData()
-        if modelData and modelData.mdl then
-            local facemapKey = hg.Appearance.FacemapsModels and hg.Appearance.FacemapsModels[modelData.mdl]
-            local facemapSet = facemapKey and hg.Appearance.FacemapsSlots[facemapKey]
-            if facemapSet and not facemapSet[main.AppearanceTable.AFacemap] then
-                main.AppearanceTable.AFacemap = "Default"
-            end
-        end
-        if IsValid(nameEntry) and nameEntry:GetValue() != (main.AppearanceTable.AName or "") then
-            nameEntry:SetText(main.AppearanceTable.AName or "")
-        end
-        main:SyncSharedPreview()
-    end
-
-    local function ApplyAppearance()
-        hg.Appearance.CreateAppearanceFile(hg.Appearance.SelectedAppearance:GetString(), main.AppearanceTable)
-        net.Start("OnlyGet_Appearance")
-            net.WriteTable(main.AppearanceTable)
-        net.SendToServer()
-        main.SharedPreviewOriginal = table.Copy(main.AppearanceTable)
-        savedAppearanceSnapshot = BuildComparableAppearanceTable(main.AppearanceTable)
-        surface.PlaySound(SOUND_APPEARANCE_SUCCESS)
-    end
-
-    local function HasUnsavedChanges()
-        return not AppearanceValueEqual(savedAppearanceSnapshot or {}, BuildComparableAppearanceTable(main.AppearanceTable))
-    end
-
-    local function CloseUnsavedPrompt(fnOnClosed)
-        if IsValid(unsavedOverlay) then
-            if unsavedOverlay.IsClosing then return end
-            unsavedOverlay.IsClosing = true
-            local overlay = unsavedOverlay
-            local box = overlay.BoxPanel
-            if IsValid(box) then
-                box:MoveTo(box:GetX(), box.TargetY or box:GetY(), appearance_unsaved_fade_out_time, 0, -1)
-                box:AlphaTo(0, appearance_unsaved_fade_out_time, 0)
-            end
-            overlay:AlphaTo(0, appearance_unsaved_fade_out_time, 0, function()
-                if IsValid(overlay) then
-                    overlay:Remove()
-                end
-                if fnOnClosed then
-                    fnOnClosed()
-                end
-            end)
-        end
-        unsavedOverlay = nil
-    end
-
-    local function ShowUnsavedPrompt()
-        if IsValid(unsavedOverlay) then return end
-        unsavedOverlay = vgui.Create("DButton", main)
-        unsavedOverlay:SetText("")
-        unsavedOverlay:SetCursor("arrow")
-        unsavedOverlay:SetSize(main:GetWide(), main:GetTall())
-        unsavedOverlay:SetPos(0, 0)
-        unsavedOverlay:SetAlpha(0)
-        unsavedOverlay:MakePopup()
-        unsavedOverlay.Paint = function(this, w, h)
-            surface.SetDrawColor(0, 0, 0, 170)
-            surface.DrawRect(0, 0, w, h)
-        end
-
-        local box = vgui.Create("DPanel", unsavedOverlay)
-        box:SetSize(MenuUnit(appearance_unsaved_box_width), MenuUnit(appearance_unsaved_box_height))
-        box:Center()
-        box.TargetY = box:GetY()
-        box:SetY(box.TargetY + MenuUnit(appearance_unsaved_box_rise))
-        box:SetAlpha(0)
-        box.Paint = function(this, w, h)
-            surface.SetDrawColor(0, 0, 0, 245)
-            surface.DrawRect(0, 0, w, h)
-            surface.SetDrawColor(255, 255, 255, 255)
-            surface.DrawOutlinedRect(0, 0, w, h, 1)
-            draw.SimpleText(appearance_unsaved_message, "ZCity_Menu_Settings_Small", w * 0.5, MenuUnit(42), appearance_color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        end
-        unsavedOverlay.BoxPanel = box
-        unsavedOverlay:AlphaTo(255, appearance_unsaved_fade_in_time, 0)
-        box:MoveTo(box:GetX(), box.TargetY, appearance_unsaved_fade_in_time, 0, -1)
-        box:AlphaTo(255, appearance_unsaved_fade_in_time, 0)
-
-        local saveBtn = vgui.Create("DButton", box)
-        saveBtn:SetSize(MenuUnit(appearance_unsaved_button_width), MenuUnit(appearance_unsaved_button_height))
-        saveBtn:SetPos(MenuUnit(35), box:GetTall() - MenuUnit(56))
-        saveBtn:SetText("")
-        saveBtn.Paint = function(this, w, h)
-            surface.SetDrawColor(0, 0, 0, 255)
-            surface.DrawRect(0, 0, w, h)
-            surface.SetDrawColor(255, 255, 255, 255)
-            surface.DrawOutlinedRect(0, 0, w, h, 1)
-            draw.SimpleText("Save", "ZCity_Menu_Settings_Small", w * 0.5, h * 0.5, appearance_color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        end
-        saveBtn.DoClick = function()
-            ApplyAppearance()
-            CloseUnsavedPrompt(function()
-                main:ReturnToMenu()
-            end)
-        end
-
-        local dontSaveBtn = vgui.Create("DButton", box)
-        dontSaveBtn:SetSize(MenuUnit(appearance_unsaved_button_width), MenuUnit(appearance_unsaved_button_height))
-        dontSaveBtn:SetPos(box:GetWide() - MenuUnit(35) - dontSaveBtn:GetWide(), box:GetTall() - MenuUnit(56))
-        dontSaveBtn:SetText("")
-        dontSaveBtn.Paint = function(this, w, h)
-            surface.SetDrawColor(0, 0, 0, 255)
-            surface.DrawRect(0, 0, w, h)
-            surface.SetDrawColor(255, 255, 255, 255)
-            surface.DrawOutlinedRect(0, 0, w, h, 1)
-            draw.SimpleText("Dont Save", "ZCity_Menu_Settings_Small", w * 0.5, h * 0.5, appearance_color_white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        end
-        dontSaveBtn.DoClick = function()
-            CloseUnsavedPrompt(function()
-                main:ReturnToMenu()
-            end)
-        end
-    end
-
-    local function TryExitAppearance()
-        CloseAllAccessoryMenus()
-        if HasUnsavedChanges() then
-            ShowUnsavedPrompt()
-            return
-        end
-        main:ReturnToMenu()
-    end
-
-    local function SaveCurrentPreset()
-        Derma_StringRequest("Save Preset", "Preset name", main.AppearanceTable.AName or "", function(presetName)
-            if not isstring(presetName) then return end
-            presetName = string.Trim(presetName)
-            if presetName == "" or #presetName < 2 then
-                surface.PlaySound("buttons/button10.wav")
-                notification.AddLegacy("Enter a preset name (min 2 chars)", NOTIFY_ERROR, 3)
-                return
-            end
-            presetName = string.gsub(presetName, "[^%w%s_-]", "")
-            SavePreset(presetName, main.AppearanceTable)
-            surface.PlaySound("buttons/button14.wav")
-            notification.AddLegacy("Preset '" .. presetName .. "' saved!", NOTIFY_GENERIC, 3)
-        end)
-    end
-
-    local function LoadCurrentPreset()
-        local presetList = GetPresetList()
-        if #presetList == 0 then
-            surface.PlaySound("buttons/button10.wav")
-            notification.AddLegacy("No presets saved yet!", NOTIFY_ERROR, 3)
-            return
-        end
-        local presetMenu = vgui.Create("DFrame")
-        presetMenu:SetTitle("Load Preset")
-        presetMenu:SetSize(ScreenScale(120), ScreenScale(100))
-        presetMenu:Center()
-        presetMenu:MakePopup()
-        presetMenu:SetDraggable(false)
-        function presetMenu:Paint(w, h)
-            draw.RoundedBox(8, 0, 0, w, h, Color(20, 20, 28, 250))
-            surface.SetDrawColor(colors.presetBorder)
-            surface.DrawOutlinedRect(0, 0, w, h, 2)
-            draw.RoundedBoxEx(8, 0, 0, w, ScreenScale(12), colors.secondary, true, true, false, false)
-        end
-        local scroll = CreateStyledScrollPanel(presetMenu)
-        scroll:Dock(FILL)
-        scroll:DockMargin(ScreenScale(2), ScreenScale(2), ScreenScale(2), ScreenScale(2))
-        for _, presetName in SortedPairs(presetList) do
-            local presetBtn = vgui.Create("DButton", scroll)
-            presetBtn:Dock(TOP)
-            presetBtn:DockMargin(2, 2, 2, 0)
-            presetBtn:SetTall(ScreenScale(14))
-            presetBtn:SetFont("ZCity_Menu_Tiny")
-            presetBtn:SetText(presetName)
-            presetBtn:SetTextColor(colors.mainText)
-            function presetBtn:Paint(w, h)
-                local bgCol = self:IsHovered() and colors.presetHover or colors.presetBG
-                draw.RoundedBox(4, 0, 0, w, h, bgCol)
-                surface.SetDrawColor(colors.scrollbarBorder)
-                surface.DrawOutlinedRect(0, 0, w, h, 1)
-            end
-            function presetBtn:DoClick()
-                local loadedPreset = LoadPreset(presetName)
-                if loadedPreset then
-                    UpdateAppearance(loadedPreset)
-                    surface.PlaySound("buttons/button14.wav")
-                    notification.AddLegacy("Preset '" .. presetName .. "' loaded!", NOTIFY_GENERIC, 3)
-                else
-                    surface.PlaySound("buttons/button10.wav")
-                    notification.AddLegacy("Failed to load preset!", NOTIFY_ERROR, 3)
-                end
-                presetMenu:Close()
-            end
-            function presetBtn:DoRightClick()
-                local confirmMenu = DermaMenu()
-                confirmMenu:AddOption("Delete '" .. presetName .. "'", function()
-                    DeletePreset(presetName)
-                    surface.PlaySound("buttons/button15.wav")
-                    notification.AddLegacy("Preset deleted!", NOTIFY_HINT, 2)
-                    presetBtn:Remove()
-                end):SetIcon("icon16/cross.png")
-                confirmMenu:Open()
-            end
-        end
-    end
-
-    local function DeleteCurrentPreset()
-        Derma_StringRequest("Delete Preset", "Preset name", main.AppearanceTable.AName or "", function(presetName)
-            if not isstring(presetName) then return end
-            presetName = string.Trim(presetName)
-            if presetName == "" then
-                surface.PlaySound("buttons/button10.wav")
-                notification.AddLegacy("Enter preset name to delete", NOTIFY_ERROR, 3)
-                return
-            end
-            if DeletePreset(presetName) then
-                surface.PlaySound("buttons/button15.wav")
-                notification.AddLegacy("Preset '" .. presetName .. "' deleted!", NOTIFY_HINT, 3)
-            else
-                surface.PlaySound("buttons/button10.wav")
-                notification.AddLegacy("Preset not found!", NOTIFY_ERROR, 3)
-            end
-        end)
-    end
-
-    local function FirstLine(str)
-        return str and string.match(str, "^[^\n]*") or nil
-    end
-
-    local function OpenModelMenu()
+    -- -----------------------------------------------------------------------
+    -- what each tab shows (every builder returns a list of card options)
+    -- -----------------------------------------------------------------------
+    local function ItemsModel()
         local models = {}
-        for k, v in pairs(APmodule.PlayerModels[1] or {}) do
-            models[k] = v
-        end
-        for k, v in pairs(APmodule.PlayerModels[2] or {}) do
-            models[k] = v
-        end
-        OpenSelectorPanel("Model", "Model", "Select a player model", function(scroll)
-            local grid = CreateCardGrid(scroll)
-            for k, v in SortedPairs(models) do
-                AddSelectorCard(grid, scroll, {
+        for k, v in pairs(APmodule.PlayerModels[1] or {}) do models[k] = v end
+        for k, v in pairs(APmodule.PlayerModels[2] or {}) do models[k] = v end
+        local items = {}
+        for k, v in SortedPairs(models) do
+            local legacy = string.find(string.lower(tostring(k) .. " " .. tostring(v.name or "")), "legacy", 1, true)
+            if not legacy then
+                items[#items + 1] = {
                     title = k,
                     subtitle = v.sex and "Female model" or "Male model",
                     model = v.mdl,
                     camera = CARD_VIEWS.body,
                     modelData = v,
                     overrides = {},
-                    isActive = function()
-                        return main.AppearanceTable.AModel == k
-                    end,
+                    isActive = function() return ui.AppearanceTable.AModel == k end,
                     onClick = function()
-                        main.AppearanceTable.AModel = k
-                        UpdateAppearance(main.AppearanceTable)
+                        ui.AppearanceTable.AModel = k
+                        UpdateAppearance(ui.AppearanceTable)
                         surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
-                    end
-                })
-            end
-        end)
-    end
-
-    -- two big outlined tabs at the top of a section (Hat 1 | Hat 2, Default | CS:GO ...).
-    -- buildGrid(activeIndex) is called whenever a tab is picked and must return the new grid panel.
-    local function BuildTabbedSection(scroll, labels, buildGrid)
-        local active = 1
-
-        local tabs = vgui.Create("DPanel", scroll)
-        tabs:Dock(TOP)
-        tabs:SetTall(S(62))
-        tabs:DockMargin(S(14), S(10), S(8), 0)
-        tabs.Paint = function() end
-        tabs.PerformLayout = function(this, w, h)
-            local gap = S(10)
-            local tabW = math.floor((w - gap * (#labels - 1)) / #labels)
-            for index, child in ipairs(this:GetChildren()) do
-                child:SetSize(tabW, h)
-                child:SetPos((index - 1) * (tabW + gap), 0)
-            end
-        end
-
-        local grid
-        local function rebuild()
-            if IsValid(grid) then grid:Remove() end
-            grid = buildGrid(active)
-        end
-
-        for index, label in ipairs(labels) do
-            local tab = vgui.Create("DButton", tabs)
-            tab:SetText("")
-            tab:SetCursor("hand")
-            tab.HoverLerp = 0
-            tab.Think = function(this)
-                this.HoverLerp = LerpFT(0.2, this.HoverLerp or 0, this:IsHovered() and 1 or 0)
-            end
-            tab.OnCursorEntered = function()
-                surface.PlaySound("ui/rem_hover.wav")
-            end
-            tab.DoClick = function()
-                if active == index then return end
-                surface.PlaySound("ui/rem_select.wav")
-                active = index
-                rebuild()
-            end
-            tab.Paint = function(this, w, h)
-                local selected = active == index
-                surface.SetDrawColor(selected and 18 or 8, selected and 19 or 9, selected and 24 or 12, 255)
-                surface.DrawRect(0, 0, w, h)
-                local a = selected and 255 or Lerp(this.HoverLerp, 110, 200)
-                surface.SetDrawColor(255, 255, 255, a)
-                local border = selected and S(3) or S(2)
-                surface.DrawRect(0, 0, w, border)
-                surface.DrawRect(0, h - border, w, border)
-                surface.DrawRect(0, 0, border, h)
-                surface.DrawRect(w - border, 0, border, h)
-                local v = selected and 255 or Lerp(this.HoverLerp, 170, 230)
-                draw.SimpleText(label, "ZC_AP_Tab", w / 2, h / 2, Color(v, v, v), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-            end
-        end
-
-        tabs:InvalidateLayout(true)
-        rebuild()
-    end
-
-    -- slotIDs: the attachment slots this section edits, one per tab (e.g. {1, 4} for Hat 1 / Hat 2)
-    local function OpenAccessorySlot(slotIDs, title, placements)
-        OpenSelectorPanel(title, title, "Select " .. title, function(scroll)
-            local labels = {}
-            for index = 1, #slotIDs do
-                labels[index] = title .. " " .. index
-            end
-
-            BuildTabbedSection(scroll, labels, function(active)
-                local slotID = slotIDs[active]
-                local grid = CreateCardGrid(scroll)
-
-                AddSelectorCard(grid, scroll, {
-                    title = "None",
-                    subtitle = "Clear slot",
-                    isNone = true,
-                    isActive = function()
-                        return GetAttachmentValue(slotID) == "none"
                     end,
-                    onClick = function()
-                        main.AppearanceTable.AAttachments[slotID] = "none"
-                        main:SyncSharedPreview()
-                        surface.PlaySound("player/clothes_generic_foley_0" .. math.random(5) .. ".wav")
-                    end
-                })
-
-                for k, v in SortedPairs(hg.Accessories or {}) do
-                    if not placements[v.placement] then continue end
-                    if not (v.model or v.femmodel) then continue end
-                    if not lply:PS_HasItem(k) and v.bPointShop and not hg.Appearance.GetAccessToAll(lply) then continue end
-                    AddSelectorCard(grid, scroll, {
-                        title = string.NiceName(v.name or k),
-                        subtitle = v.placement or title,
-                        model = v.model or v.femmodel,
-                        accessory = v,
-                        isActive = function()
-                            return GetAttachmentValue(slotID) == k
-                        end,
-                        onClick = function()
-                            -- the same item can't be worn in both slots: picking it moves it here
-                            for other = 1, ATTACHMENT_SLOTS do
-                                if other ~= slotID and main.AppearanceTable.AAttachments[other] == k then
-                                    main.AppearanceTable.AAttachments[other] = "none"
-                                end
-                            end
-                            main.AppearanceTable.AAttachments[slotID] = k
-                            main:SyncSharedPreview()
-                            surface.PlaySound("player/clothes_generic_foley_0" .. math.random(5) .. ".wav")
-                        end
-                    })
-                end
-
-                return grid
-            end)
-        end)
+                }
+            end
+        end
+        return items
     end
 
-    local function OpenClothesMenu(key, title, includeColor)
-        local modelData = main:GetCurrentModelData()
-        if not modelData then return end
+    local function ItemsClothes(key)
+        local data = modelData()
+        local items = {}
+        if not data then return items end
         local camera = key == "main" and CARD_VIEWS.torso or (key == "pants" and CARD_VIEWS.legs or CARD_VIEWS.boots)
-        OpenSelectorPanel(title, title, "Select " .. title, function(scroll)
-            if includeColor then
-                if not IsColor(main.AppearanceTable.AColor) or (main.AppearanceTable.AColor.r == 255 and main.AppearanceTable.AColor.g == 0 and main.AppearanceTable.AColor.b == 0) then
-                    main.AppearanceTable.AColor = color_white
-                end
-                local colorSelector = vgui.Create("DColorCombo", scroll)
-                colorSelector:Dock(TOP)
-                colorSelector:DockMargin(S(14), S(10), S(8), 0)
-                function colorSelector:OnValueChanged(clr)
-                    main.AppearanceTable.AColor = clr
-                    main:SyncSharedPreview()
-                end
-                colorSelector:SetColor(main.AppearanceTable.AColor)
-                colorSelector.Paint = function(this, w, h)
-                    surface.SetDrawColor(28, 30, 36, 245)
-                    surface.DrawRect(0, 0, w, h)
-                    draw.SimpleText("JACKET COLOR", "ZC_AP_Small", S(14), h * 0.5, ap_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                    local clr = main.AppearanceTable.AColor or color_white
-                    surface.SetDrawColor(clr.r, clr.g, clr.b, 255)
-                    surface.DrawRect(w - S(44), S(8), S(28), h - S(16))
-                    surface.SetDrawColor(255, 255, 255, 120)
-                    surface.DrawOutlinedRect(w - S(44), S(8), S(28), h - S(16), 1)
-                end
-            end
-
-            local grid = CreateCardGrid(scroll)
-            for k, _ in SortedPairs(hg.Appearance.Clothes[modelData.sex and 2 or 1] or {}) do
-                local tip = hg.Appearance.ClothesDesc[k] and hg.Appearance.ClothesDesc[k].desc or nil
-                AddSelectorCard(grid, scroll, {
-                    title = string.NiceName(k),
-                    subtitle = FirstLine(tip),
-                    tooltip = tip,
-                    model = modelData.mdl,
-                    camera = camera,
-                    modelData = modelData,
-                    overrides = {clothesKey = key, clothesVal = k},
-                    isActive = function()
-                        return GetClothesValue(key) == k
-                    end,
-                    onClick = function()
-                        main.AppearanceTable.AClothes[key] = k
-                        main:SyncSharedPreview()
-                        surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
-                    end
-                })
-            end
-        end)
+        for k, _ in SortedPairs(hg.Appearance.Clothes[data.sex and 2 or 1] or {}) do
+            local tip = hg.Appearance.ClothesDesc[k] and hg.Appearance.ClothesDesc[k].desc or nil
+            items[#items + 1] = {
+                title = string.NiceName(k),
+                subtitle = FirstLine(tip) or "Clothing",
+                tooltip = tip,
+                model = data.mdl,
+                camera = camera,
+                modelData = data,
+                overrides = {clothesKey = key, clothesVal = k},
+                isActive = function() return ClothesValue(key) == k end,
+                onClick = function()
+                    ui.AppearanceTable.AClothes[key] = k
+                    Sync()
+                    surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
+                end,
+            }
+        end
+        return items
     end
 
     -- CS:GO gloves are whatever has "CS:GO" / "CSGO" / "CS GO" in its name (they come from the Clothing+ addon)
@@ -1550,315 +1285,1101 @@ function PANEL:PostInit()
         return CsgoVariant(name) ~= nil or string.find(string.lower(tostring(name)), "cs[%s:_%-%.]*go") ~= nil
     end
 
-    local function OpenGlovesMenu()
-        local modelData = main:GetCurrentModelData()
-        if not modelData then return end
+    local function ItemsGloves(sub)
+        local data = modelData()
+        local items = {}
+        if not data then return items end
+        local csgoOnly = sub == 2
+        local gloves = hg.Appearance.Bodygroups["HANDS"] and hg.Appearance.Bodygroups["HANDS"][data.sex and 2 or 1] or {}
 
-        OpenSelectorPanel("Gloves", "Gloves", "Select gloves", function(scroll)
-            BuildTabbedSection(scroll, {"Default", "CS:GO"}, function(active)
-                local csgoOnly = active == 2
-                local grid = CreateCardGrid(scroll)
-                local gloves = hg.Appearance.Bodygroups["HANDS"] and hg.Appearance.Bodygroups["HANDS"][modelData.sex and 2 or 1] or {}
+        for k, v in SortedPairs(gloves) do
+            local skip = IsCsgoGlove(k) ~= csgoOnly
+            -- locked behind the shop only when the entry actually names a shop item
+            if not skip and v["ID"] and v[2] and not LocalPlayer():PS_HasItem(v["ID"]) and not hg.Appearance.GetAccessToAll(LocalPlayer()) then skip = true end
+            local variant = csgoOnly and CsgoVariant(k) or nil
+            if not skip and variant and ZCGloves.HasModel and not ZCGloves.HasModel(variant.model) then skip = true end -- glove files not installed
+            if not skip then
+                items[#items + 1] = {
+                    title = variant and string.gsub(variant.name, "^CS:GO ", "") or (csgoOnly and tostring(k) or string.NiceName(k)),
+                    subtitle = variant and variant.label or (csgoOnly and "CS:GO" or "Gloves"),
+                    icon = variant and GloveIcon(variant) or nil,
+                    glove = variant,
+                    model = (not variant) and data.mdl or nil,
+                    camera = CARD_VIEWS.hands,
+                    modelData = (not variant) and data or nil,
+                    overrides = {bodygroupName = "HANDS", bodygroupVal = k},
+                    isActive = function() return (ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups["HANDS"]) == k end,
+                    onClick = function()
+                        ui.AppearanceTable.ABodygroups = ui.AppearanceTable.ABodygroups or {}
+                        ui.AppearanceTable.ABodygroups["HANDS"] = k
+                        Sync()
+                        surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
+                    end,
+                }
+            end
+        end
+        return items
+    end
 
-                for k, v in SortedPairs(gloves) do
-                    if IsCsgoGlove(k) ~= csgoOnly then continue end
-                    -- locked behind the shop only when the entry actually names a shop item
-                    if v["ID"] and v[2] and not lply:PS_HasItem(v["ID"]) and not hg.Appearance.GetAccessToAll(lply) then continue end
-                    local variant = csgoOnly and CsgoVariant(k) or nil
-                    if variant and ZCGloves.HasModel and not ZCGloves.HasModel(variant.model) then continue end -- glove files not installed
-                    AddSelectorCard(grid, scroll, {
-                        title = variant and string.gsub(variant.name, "^CS:GO ", "") or (csgoOnly and tostring(k) or string.NiceName(k)),
-                        subtitle = variant and variant.label or (csgoOnly and "CS:GO" or "Gloves"),
-                        icon = variant and GloveIcon(variant) or nil,
-                        glove = variant,
-                        model = (not variant) and modelData.mdl or nil,
-                        camera = CARD_VIEWS.hands,
-                        modelData = (not variant) and modelData or nil,
-                        overrides = {bodygroupName = "HANDS", bodygroupVal = k},
-                        isActive = function()
-                            return (main.AppearanceTable.ABodygroups and main.AppearanceTable.ABodygroups["HANDS"]) == k
-                        end,
-                        onClick = function()
-                            main.AppearanceTable.ABodygroups = main.AppearanceTable.ABodygroups or {}
-                            main.AppearanceTable.ABodygroups["HANDS"] = k
-                            main:SyncSharedPreview()
-                            surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
+    local function FacemapSet()
+        local data = modelData()
+        if not data then return nil end
+        local facemapKey = hg.Appearance.FacemapsModels and hg.Appearance.FacemapsModels[data.mdl]
+        return facemapKey and hg.Appearance.FacemapsSlots[facemapKey] or nil
+    end
+
+    local function ItemsFacemap()
+        local data, set = modelData(), FacemapSet()
+        local items = {}
+        if not data or not set then return items end
+        for k, _ in SortedPairs(set) do
+            items[#items + 1] = {
+                title = k,
+                subtitle = "Face",
+                model = data.mdl,
+                camera = CARD_VIEWS.face,
+                modelData = data,
+                overrides = {facemap = k},
+                isActive = function() return (ui.AppearanceTable.AFacemap or "Default") == k end,
+                onClick = function()
+                    ui.AppearanceTable.AFacemap = k
+                    Sync()
+                    surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
+                end,
+            }
+        end
+        return items
+    end
+
+    local function ItemsAccessory(slotID, placements, title)
+        local items = {{
+            title = "None",
+            subtitle = "Empty slot",
+            isNone = true,
+            isActive = function() return AttachmentValue(slotID) == "none" end,
+            onClick = function()
+                ui.AppearanceTable.AAttachments[slotID] = "none"
+                Sync()
+                surface.PlaySound("player/clothes_generic_foley_0" .. math.random(5) .. ".wav")
+            end,
+        }}
+
+        for k, v in SortedPairs(hg.Accessories or {}) do
+            local skip = not placements[v.placement] or not (v.model or v.femmodel)
+            if not skip and not LocalPlayer():PS_HasItem(k) and v.bPointShop and not hg.Appearance.GetAccessToAll(LocalPlayer()) then skip = true end
+            if not skip then
+                items[#items + 1] = {
+                    title = string.NiceName(v.name or k),
+                    subtitle = v.placement or title,
+                    model = v.model or v.femmodel,
+                    accessory = v,
+                    isActive = function() return AttachmentValue(slotID) == k end,
+                    onClick = function()
+                        -- the same item can't be worn in both slots: picking it moves it here
+                        for other = 1, ATTACHMENT_SLOTS do
+                            if other ~= slotID and ui.AppearanceTable.AAttachments[other] == k then
+                                ui.AppearanceTable.AAttachments[other] = "none"
+                            end
                         end
-                    })
+                        ui.AppearanceTable.AAttachments[slotID] = k
+                        Sync()
+                        surface.PlaySound("player/clothes_generic_foley_0" .. math.random(5) .. ".wav")
+                    end,
+                }
+            end
+        end
+        return items
+    end
+
+    local HAT, FACE, BODY = {head = true, ears = true}, {face = true}, {torso = true, spine = true}
+
+    -- subs() returns the names of the small tabs under the main tab (nil = none); items(sub) the cards
+    local TABS = {
+        {key = "model", label = "Model", view = "full",
+            subs = function()
+                if FacemapSet() then return {"Model", "Facemap"} end
+                return nil
+            end,
+            items = function(sub)
+                if sub == 2 then return ItemsFacemap() end
+                return ItemsModel()
+            end},
+        {key = "jacket", label = "Jacket", view = "full", items = function() return ItemsClothes("main") end},
+        {key = "pants", label = "Pants", view = "full", items = function() return ItemsClothes("pants") end},
+        {key = "boots", label = "Boots", view = "full", items = function() return ItemsClothes("boots") end},
+        {key = "gloves", label = "Gloves", view = "full",
+            subs = function() return {"Default", "CS:GO"} end,
+            items = function(sub) return ItemsGloves(sub) end},
+        {key = "hat", label = "Hat", view = "full", slots = 2,
+            subs = function() return {"Hat 1", "Hat 2"} end,
+            items = function(sub) return ItemsAccessory(sub == 2 and 4 or 1, HAT, "Hat") end},
+        {key = "face", label = "Face", view = "full", slots = 2,
+            subs = function() return {"Face 1", "Face 2"} end,
+            items = function(sub) return ItemsAccessory(sub == 2 and 5 or 2, FACE, "Face") end},
+        {key = "body", label = "Body", view = "full", slots = 2,
+            subs = function() return {"Body 1", "Body 2"} end,
+            items = function(sub) return ItemsAccessory(sub == 2 and 6 or 3, BODY, "Body") end},
+    }
+
+    local function TabByKey(key)
+        for _, tab in ipairs(TABS) do
+            if tab.key == key then return tab end
+        end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- layout: header, name, tabs, small tabs, cards, footer
+    -- -----------------------------------------------------------------------
+    local header = K.Header(root, "Appearance", "Customize")
+
+    header:AddButton("Presets", function() OpenPresetBrowser() end)
+    local colourButton
+    colourButton = header:AddButton("Colour", function() OpenColourPicker(colourButton) end)
+    header:AddButton("Random", function()
+        local random = APmodule.GetRandomAppearance()
+        if random then
+            random.AName = ui.AppearanceTable.AName
+            UpdateAppearance(random)
+            RefreshTab()
+            surface.PlaySound("player/clothes_generic_foley_0" .. math.random(5) .. ".wav")
+        end
+    end)
+    local saveButton = header:AddButton("Save", function() ApplyAppearance() end, true)
+
+    -- name + unsaved marker
+    local nameRow = vgui.Create("DPanel", root)
+    nameRow:Dock(TOP)
+    nameRow:SetTall(U(48))
+    nameRow:DockMargin(0, U(8), 0, 0)
+    nameRow.Paint = function(this, w, h)
+        K.Text("NAME", "ZC_K_Kicker", U(2), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        -- (comparing the whole look is not free: only a few times a second)
+        if CurTime() > (ui.NextUnsavedCheck or 0) then
+            ui.NextUnsavedCheck = CurTime() + 0.25
+            ui.Unsaved = HasUnsavedChanges()
+        end
+        if ui.Unsaved then
+            local pulse = 150 + 105 * (0.5 + 0.5 * math.sin(CurTime() * 4))
+            surface.SetDrawColor(255, 255, 255, pulse)
+            surface.DrawRect(w - U(168), h / 2 - U(3), U(6), U(6))
+            K.Text("UNSAVED CHANGES", "ZC_K_Kicker", w - U(156), h / 2, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
+    end
+
+    nameEntry = vgui.Create("DTextEntry", nameRow)
+    nameEntry:SetPos(U(56), U(8))
+    nameEntry:SetSize(U(320), U(32))
+    nameEntry:SetText(ui.AppearanceTable.AName or "")
+    nameEntry:SetUpdateOnType(true)
+    K.SkinEntry(nameEntry, "Character name")
+    function nameEntry:OnValueChange(val)
+        ui.AppearanceTable.AName = val
+        Sync()
+    end
+
+    -- main tabs
+    tabsRow = vgui.Create("DPanel", root)
+    tabsRow:Dock(TOP)
+    tabsRow:SetTall(U(44))
+    tabsRow:DockMargin(0, U(4), 0, 0)
+    tabsRow.Paint = function() end
+    tabsRow.PerformLayout = function(this, w, h)
+        local gap = U(6)
+        local children = this:GetChildren()
+        local n = math.max(#children, 1)
+        local tabW = math.floor((w - gap * (n - 1)) / n)
+        for index, child in ipairs(children) do
+            child:SetSize(tabW, h)
+            child:SetPos((index - 1) * (tabW + gap), 0)
+        end
+    end
+
+    for _, tab in ipairs(TABS) do
+        local btn = vgui.Create("DButton", tabsRow)
+        btn:SetText("")
+        btn:SetCursor("hand")
+        btn.Hover = 0
+        btn.Active = 0
+        btn.Think = function(this)
+            this.Hover = LerpFT(0.25, this.Hover or 0, this:IsHovered() and 1 or 0)
+            this.Active = LerpFT(0.2, this.Active or 0, ui.Tab == tab.key and 1 or 0)
+        end
+        btn.OnCursorEntered = function() surface.PlaySound("ui/rem_hover.wav") end
+        btn.DoClick = function()
+            if ui.Tab == tab.key then return end
+            surface.PlaySound("ui/rem_select.wav")
+            SelectTab(tab.key, 1)
+        end
+        btn.Paint = function(this, w, h)
+            local hl = math.max(this.Hover or 0, this.Active or 0)
+            local slant = U(7)
+            local v = Lerp(hl, 24, 52)
+            surface.SetDrawColor(v, v, v + 3, 240)
+            K.Slanted(0, 0, w, h, slant)
+            if (this.Active or 0) > 0.01 then
+                surface.SetDrawColor(255, 255, 255, 255 * this.Active)
+                surface.DrawRect(0, h - U(3), w - slant, U(3))
+            end
+            local t = Lerp(hl, 170, 255)
+            K.Text(string.upper(tab.label), "ZC_AP2_Tab", w / 2 - slant / 2, h / 2 - U(1), Color(t, t, t), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            return true
+        end
+    end
+
+    -- small tabs (Hat 1 | Hat 2 ...) and the counter on the right
+    subsRow = vgui.Create("DPanel", root)
+    subsRow:Dock(TOP)
+    subsRow:SetTall(U(46))
+    subsRow:DockMargin(0, U(8), 0, 0)
+    subsRow.Paint = function(this, w, h)
+        K.Text(ui.CountText or "", "ZC_K_Kicker", w - U(2), h / 2, c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+    end
+
+    local function RebuildSubs(names)
+        subsRow:Clear()
+        local x = 0
+        for index, name in ipairs(names or {}) do
+            local btn = vgui.Create("DButton", subsRow)
+            btn:SetText("")
+            btn:SetCursor("hand")
+            btn.Hover = 0
+            surface.SetFont("ZC_AP2_Sub")
+            local tw = surface.GetTextSize(string.upper(name))
+            btn:SetPos(x, U(6))
+            btn:SetSize(tw + U(44), U(34))
+            x = x + btn:GetWide() + U(4)
+            btn.Think = function(this) this.Hover = LerpFT(0.25, this.Hover or 0, this:IsHovered() and 1 or 0) end
+            btn.DoClick = function()
+                if ui.Sub == index then return end
+                surface.PlaySound("ui/rem_select.wav")
+                SelectTab(ui.Tab, index)
+            end
+            btn.Paint = function(this, w, h)
+                local slant = U(6)
+                local selected = ui.Sub == index
+                if selected then
+                    surface.SetDrawColor(236, 236, 240, 255)
+                else
+                    local v = Lerp(this.Hover, 26, 46)
+                    surface.SetDrawColor(v, v, v + 3, 240)
+                end
+                K.Slanted(0, 0, w, h, slant)
+                K.Text(string.upper(name), "ZC_AP2_Sub", w / 2 - slant / 2, h / 2, selected and c.ink or c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                return true
+            end
+        end
+    end
+
+    -- footer: the pages
+    footer = vgui.Create("DPanel", root)
+    footer:Dock(BOTTOM)
+    footer:SetTall(U(PAGER_H))
+    footer:DockMargin(0, U(8), 0, 0)
+
+    local function ColourEquals(a, b)
+        return a and b and a.r == b.r and a.g == b.g and a.b == b.b
+    end
+
+    -- the colour picker: opens under the Colour button (swatches, and a mixer for anything else)
+    function OpenColourPicker(anchor)
+        if IsValid(ui.colourPopup) then
+            ui.colourPopup:Remove()
+            if IsValid(ui.colourCatcher) then ui.colourCatcher:Remove() end
+            return
+        end
+
+        local catcher = vgui.Create("DButton", menu)
+        ui.colourCatcher = catcher
+        catcher:SetText("")
+        catcher:SetSize(ScrW(), ScrH())
+        catcher:SetPos(0, 0)
+        catcher.Paint = function() end
+        catcher.DoClick = function()
+            if IsValid(ui.colourPopup) then ui.colourPopup:Remove() end
+            catcher:Remove()
+        end
+        catcher:MoveToFront()
+
+        local pw, ph = U(344), U(420)
+        local ax, ay = anchor:LocalToScreen(0, anchor:GetTall() + U(8))
+        local pop = vgui.Create("DPanel", menu)
+        ui.colourPopup = pop
+        pop:SetSize(pw, ph)
+        pop:SetPos(math.Clamp(ax + anchor:GetWide() - pw, U(10), ScrW() - pw - U(10)), math.min(ay, ScrH() - ph - U(10)))
+        pop:MoveToFront()
+        pop.Paint = function(this, w, h)
+            surface.SetDrawColor(14, 14, 16, 252)
+            surface.DrawRect(0, 0, w, h)
+            K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
+            surface.SetDrawColor(255, 255, 255, 255)
+            surface.DrawRect(0, 0, w, U(3))
+            K.Text("COLOUR", "ZC_K_Kicker", U(18), U(26), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
+        pop.OnRemove = function()
+            if IsValid(catcher) then catcher:Remove() end
+        end
+
+        local cols = 6
+        local size, gap = U(40), U(8)
+        for index, col in ipairs(PLAYER_COLOURS) do
+            local sw = vgui.Create("DButton", pop)
+            sw:SetText("")
+            sw:SetCursor("hand")
+            sw:SetSize(size, size)
+            sw:SetPos(U(18) + ((index - 1) % cols) * (size + gap), U(48) + math.floor((index - 1) / cols) * (size + gap))
+            sw.Paint = function(this, w, h)
+                surface.SetDrawColor(col.r, col.g, col.b, 255)
+                surface.DrawRect(0, 0, w, h)
+                if ColourEquals(ui.AppearanceTable.AColor, col) then
+                    surface.SetDrawColor(255, 255, 255, 255)
+                    surface.DrawOutlinedRect(-U(3), -U(3), w + U(6), h + U(6), U(2))
+                elseif this:IsHovered() then
+                    surface.SetDrawColor(255, 255, 255, 120)
+                    surface.DrawOutlinedRect(0, 0, w, h, 1)
+                end
+                return true
+            end
+            sw.DoClick = function()
+                surface.PlaySound("ui/rem_click.wav")
+                SetColour(col)
+            end
+        end
+
+        local mixer = vgui.Create("DColorMixer", pop)
+        mixer:SetPos(U(18), U(48) + 2 * (size + gap) + U(10))
+        mixer:SetSize(pw - U(36), ph - (U(48) + 2 * (size + gap) + U(10)) - U(18))
+        mixer:SetPalette(false)
+        mixer:SetAlphaBar(false)
+        mixer:SetWangs(true)
+        mixer:SetColor(ui.AppearanceTable.AColor or color_white)
+        function mixer:ValueChanged(col) SetColour(col) end
+    end
+
+    BuildPager(footer, K, function() return ui.Page, ui.PageCount or 1 end, function(delta)
+        ShowPage(math.Clamp(ui.Page + delta, 1, ui.PageCount or 1))
+    end)
+
+    -- the cards
+    gridArea = vgui.Create("DPanel", root)
+    gridArea:Dock(FILL)
+    gridArea:DockMargin(0, U(2), 0, 0)
+    gridArea.Paint = function() end
+    gridArea.PerformLayout = function(this, w, h)
+        if w < U(100) or h < U(100) then return end -- not laid out yet
+        local gap = U(12)
+        local cardW = math.floor((w - gap * (CARD_COLS - 1)) / CARD_COLS)
+        local cardH = math.floor((h - gap * (CARD_ROWS - 1)) / CARD_ROWS)
+        for index, card in ipairs(ui.Cards) do
+            if IsValid(card) then
+                local col = (index - 1) % CARD_COLS
+                local row = math.floor((index - 1) / CARD_COLS)
+                card:SetPos(col * (cardW + gap), row * (cardH + gap))
+                card:SetSize(cardW, cardH)
+            end
+        end
+    end
+
+    function ShowPage(page)
+        ui.PageCount = math.max(1, math.ceil(#ui.Items / PER_PAGE))
+        ui.Page = math.Clamp(page, 1, ui.PageCount)
+
+        for _, card in ipairs(ui.Cards) do
+            if IsValid(card) then card:Remove() end
+        end
+        ui.Cards = {}
+
+        local first = (ui.Page - 1) * PER_PAGE + 1
+        for index = first, math.min(#ui.Items, first + PER_PAGE - 1) do
+            local card = AddCard(gridArea, ui.Items[index])
+            K.FadeIn(card)
+            ui.Cards[#ui.Cards + 1] = card
+        end
+        gridArea:InvalidateLayout(true)
+    end
+
+    function SelectTab(key, sub)
+        local tab = TabByKey(key) or TABS[1]
+        ui.Tab = tab.key
+        ui.Sub = sub or 1
+        ui.TabDef = tab
+
+        local subs = tab.subs and tab.subs() or nil
+        if ui.Sub > (subs and #subs or 1) then ui.Sub = 1 end
+        RebuildSubs(subs)
+
+        ui.Items = tab.items(ui.Sub) or {}
+        local count = #ui.Items
+        if tab.slots then
+            count = math.max(count - 1, 0) -- the "None" card is not an item
+            ui.CountText = tab.slots .. " SLOTS  ·  " .. count .. " AVAILABLE"
+        else
+            ui.CountText = count .. " AVAILABLE"
+        end
+
+        ui.ViewName = tab.view or "full"
+        ui.CalloutText = nil
+
+        ShowPage(1)
+    end
+
+    function RefreshTab()
+        if ui.Tab then SelectTab(ui.Tab, ui.Sub) end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- the character: stands on the left, drag to turn it
+    -- -----------------------------------------------------------------------
+    local holder = menu.previewHolder
+    if IsValid(holder) then
+        ui.HolderW = regionW - U(20)
+        ui.HolderH = H - U(190)
+        ui.HolderX = math.floor((regionW - ui.HolderW) / 2)
+        ui.HolderY = U(100)
+        Sync() -- the new size is needed before the first frame
+    end
+
+    local rotateTop = U(96)
+    local rotate = vgui.Create("DPanel", menu)
+    ui.rotate = rotate
+    rotate:SetPos(0, rotateTop)
+    rotate:SetSize(regionW, H - rotateTop)
+    rotate:SetCursor("sizewe")
+    rotate.Cur = {pos = PREVIEW_VIEWS.full.pos, ang = PREVIEW_VIEWS.full.ang, fov = 30}
+
+    function rotate:OnMousePressed(code)
+        if code == MOUSE_LEFT then
+            self.Dragging = true
+            self.LastX = gui.MouseX()
+            self:MouseCapture(true)
+        elseif code == MOUSE_RIGHT then
+            ui.PreviewYaw = 0
+            Sync()
+        end
+    end
+
+    function rotate:OnMouseReleased(code)
+        if code == MOUSE_LEFT then
+            self.Dragging = false
+            self:MouseCapture(false)
+        end
+    end
+
+    function rotate:Think()
+        if self.Dragging then
+            if input.IsMouseDown(MOUSE_LEFT) then
+                local mx = gui.MouseX()
+                ui.PreviewYaw = ((ui.PreviewYaw or 0) + (mx - (self.LastX or mx)) * 0.7) % 360
+                self.LastX = mx
+                Sync()
+            else
+                self.Dragging = false
+                self:MouseCapture(false)
+            end
+        end
+
+        -- smooth zoom to the part that is being edited
+        local pm = IsValid(menu) and menu.previewModel
+        if IsValid(pm) then
+            local want = PREVIEW_VIEWS[ui.ViewName or "full"] or PREVIEW_VIEWS.full
+            local cur = self.Cur
+            local f = math.min(RealFrameTime() * 7, 1)
+            -- fov (horizontal) that shows `seen` units from top to bottom in a picture of this shape
+            local holderNow = menu.previewHolder
+            local aspect = IsValid(holderNow) and (holderNow:GetWide() / math.max(holderNow:GetTall(), 1)) or 0.5
+            local wantFov = 2 * math.deg(math.atan(want.seen * aspect * 0.5 / want.pos.x))
+            cur.pos = LerpVector(f, cur.pos, want.pos)
+            cur.ang = LerpAngle(f, cur.ang, want.ang)
+            cur.fov = Lerp(f, cur.fov, wantFov)
+            pm.CamPosOverride = cur.pos
+            pm.LookAngOverride = cur.ang
+            pm.FOVOverride = cur.fov
+        end
+    end
+
+    -- markers: a square on the character for every slot; the one for the open tab lights up (not clickable)
+    local MARKERS = {
+        {key = "hat", label = "HAT", bones = {"ValveBiped.Bip01_Head1"}, up = 10, side = "R", z = 70},
+        {key = "face", label = "FACE", bones = {"ValveBiped.Bip01_Head1"}, up = 7, fwd = 6, side = "R", z = 64},
+        {key = "body", label = "BODY", bones = {"ValveBiped.Bip01_Spine2"}, side = "R", z = 50},
+        {key = "pants", label = "PANTS", bones = {"ValveBiped.Bip01_L_Thigh", "ValveBiped.Bip01_L_Calf"}, side = "R", z = 28},
+        {key = "jacket", label = "JACKET", bones = {"ValveBiped.Bip01_R_UpperArm", "ValveBiped.Bip01_R_Forearm"}, side = "L", z = 50},
+        {key = "gloves", label = "GLOVES", bones = {"ValveBiped.Bip01_R_Hand"}, side = "L", z = 34},
+        {key = "boots", label = "BOOTS", bones = {"ValveBiped.Bip01_R_Foot"}, side = "L", z = 4},
+    }
+
+    local function MarkerWorldPos(ent, m)
+        local base = ent:GetPos()
+        local fwd = Angle(0, ent:GetAngles().y, 0):Forward()
+        local sum, n = Vector(0, 0, 0), 0
+        for _, name in ipairs(m.bones) do
+            local idx = ent:LookupBone(name)
+            if idx then
+                local pos = ent:GetBonePosition(idx)
+                if pos and pos:DistToSqr(base) > 1 then
+                    sum = sum + pos
+                    n = n + 1
+                end
+            end
+        end
+        local p = n > 0 and (sum / n) or (base + Vector(0, 0, m.z))
+        return p + fwd * (m.fwd or 0) + Vector(0, 0, m.up or 0)
+    end
+
+    -- world point -> position on the rotate panel. The preview camera has a horizontal fov and square pixels
+    -- (checked against the real picture: scale = (width / 2) / tan(fov / 2) pixels per unit at depth 1)
+    local function ProjectMarkers(self, pm, positions)
+        local px, py = pm:LocalToScreen(0, 0)
+        local pw, ph = pm:GetSize()
+        local rx, ry = self:ScreenToLocal(px, py)
+        local camPos, camAng = pm:GetCamPos(), pm:GetLookAng()
+        local fwd, right, up = camAng:Forward(), camAng:Right(), camAng:Up()
+        local scale = (pw / 2) / math.tan(math.rad(pm:GetFOV() * 0.5))
+
+        local out = {}
+        for i, pos in ipairs(positions) do
+            local d = pos - camPos
+            local depth = d:Dot(fwd)
+            if depth > 1 then
+                out[i] = {
+                    x = rx + pw / 2 + d:Dot(right) / depth * scale,
+                    y = ry + ph / 2 - d:Dot(up) / depth * scale + U(32), -- a little lower than the exact spot
+                }
+            end
+        end
+        return out
+    end
+
+    function rotate:DrawMarkers(w, h)
+        local pm = IsValid(menu) and menu.previewModel
+        local ent = IsValid(pm) and pm.Entity
+        if not IsValid(ent) then return end
+
+        local positions = {}
+        for i, m in ipairs(MARKERS) do positions[i] = MarkerWorldPos(ent, m) end
+        local dots = ProjectMarkers(self, pm, positions)
+
+        surface.SetFont("ZC_AP2_Hint")
+        local lh, gap = U(26), U(6)
+        local items = {L = {}, R = {}}
+        for i, m in ipairs(MARKERS) do
+            local d = dots[i]
+            if d and d.x == d.x and d.y == d.y then -- (NaN check)
+                local tw = surface.GetTextSize(m.label)
+                local item = {m = m, x = d.x, y = d.y, lw = tw + U(24), ly = d.y - lh / 2}
+                items[m.side][#items[m.side] + 1] = item
+            end
+        end
+
+        for _, side in ipairs({"L", "R"}) do
+            local list = items[side]
+            table.sort(list, function(a, b) return a.y < b.y end)
+            local lastBottom = U(40)
+            for _, it in ipairs(list) do
+                -- out at the edge of the picture, away from the character
+                it.lx = side == "R" and (w - it.lw - U(14)) or U(14)
+                it.ly = math.max(it.ly, lastBottom)
+                lastBottom = it.ly + lh + gap
+            end
+            -- pushed down past the bottom: pull the whole stack back up
+            local overflow = lastBottom - gap - (h - U(90))
+            if overflow > 0 then
+                for _, it in ipairs(list) do it.ly = it.ly - overflow end
+            end
+        end
+
+        for _, side in ipairs({"L", "R"}) do
+            for _, it in ipairs(items[side]) do
+                local active = ui.Tab == it.m.key
+                local alpha = active and 255 or 150
+
+                -- leader line
+                surface.SetDrawColor(255, 255, 255, active and 200 or 80)
+                local ex = side == "R" and it.lx or (it.lx + it.lw)
+                surface.DrawLine(it.x, it.y, ex, it.ly + lh / 2)
+
+                -- the square
+                surface.SetDrawColor(255, 255, 255, alpha)
+                surface.DrawRect(it.x - U(4), it.y - U(4), U(8), U(8))
+
+                -- the label
+                if active then
+                    K.Box(it.lx, it.ly, it.lw, lh, color_white)
+                else
+                    K.Box(it.lx, it.ly, it.lw, lh, Color(12, 12, 14, 215))
+                    K.Outline(it.lx, it.ly, it.lw, lh, Color(255, 255, 255, 70))
+                end
+                K.Text(it.m.label, "ZC_AP2_Hint", it.lx + it.lw / 2, it.ly + lh / 2, active and c.ink or c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            end
+        end
+
+    end
+
+    function rotate:Paint(w, h)
+        K.Text("3D PREVIEW  ·  DRAG TO ROTATE", "ZC_AP2_Hint", w / 2, U(14), c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+        self:DrawMarkers(w, h)
+
+        local by = h - U(70)
+        K.Text("HOLD AND DRAG", "ZC_AP2_Hint", w / 2, by, c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        DrawTriangle(w / 2 - U(92), by, U(9), false, c.dim)
+        DrawTriangle(w / 2 + U(92), by, U(9), true, c.dim)
+        K.Text("RIGHT CLICK  ·  FACE FRONT", "ZC_AP2_Hint", w / 2, by + U(22), Color(110, 110, 116), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    end
+
+    -- -----------------------------------------------------------------------
+    -- back to the esc menu (asks first when something is not saved)
+    -- -----------------------------------------------------------------------
+    local function ReturnToMenu()
+        ui.Release(false)
+        if IsValid(page) then
+            page:AlphaTo(0, 0.2, 0, function()
+                if IsValid(page) then page:Remove() end
+            end)
+        end
+        if IsValid(menu) then
+            for _, child in ipairs(menu:GetChildren()) do
+                if child ~= page and not (IsValid(ui.rotate) and child == ui.rotate) then
+                    child:SetVisible(true)
+                    child:AlphaTo(255, 0.2, 0)
+                end
+            end
+            if menu.ResetCurrentPanel then
+                menu:ResetCurrentPanel()
+            end
+        end
+    end
+
+    local function ShowUnsavedPrompt()
+        if IsValid(ui.prompt) then return end
+        local overlay = vgui.Create("DPanel", menu)
+        ui.prompt = overlay
+        overlay:SetSize(ScrW(), ScrH())
+        overlay:SetPos(0, 0)
+        overlay:MoveToFront()
+        overlay:SetAlpha(0)
+        overlay:AlphaTo(255, 0.12, 0)
+        overlay.Paint = function(this, w, h)
+            surface.SetDrawColor(0, 0, 0, 190)
+            surface.DrawRect(0, 0, w, h)
+        end
+
+        local boxW, boxH = U(560), U(220)
+        local box = vgui.Create("DPanel", overlay)
+        box:SetSize(boxW, boxH)
+        box:Center()
+        box.Paint = function(this, w, h)
+            surface.SetDrawColor(14, 14, 16, 250)
+            surface.DrawRect(0, 0, w, h)
+            K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
+            surface.SetDrawColor(255, 255, 255, 255)
+            surface.DrawRect(0, 0, U(4), h)
+            K.Text("APPEARANCE", "ZC_K_Kicker", U(28), U(28), c.label)
+            K.Text("You have not saved your changes.", "ZC_K_Mid", U(28), U(70), c.text)
+            K.Text("Leave without saving and your look goes back to the last saved one.", "ZC_K_Small", U(28), U(112), c.dim)
+        end
+
+        local save = K.Button(box, "Save", function()
+            ApplyAppearance()
+            ReturnToMenu()
+        end, true)
+        save:SetPos(U(28), boxH - U(62))
+        local dont = K.Button(box, "Don't save", function() ReturnToMenu() end)
+        dont:SetPos(U(28) + save:GetWide() + U(10), boxH - U(62))
+        local cancel = K.Button(box, "Cancel", function()
+            if IsValid(ui.prompt) then ui.prompt:Remove() end
+        end)
+        cancel:SetPos(boxW - cancel:GetWide() - U(28), boxH - U(62))
+    end
+
+    function TryExit()
+        if HasUnsavedChanges() then
+            ShowUnsavedPrompt()
+        else
+            ReturnToMenu()
+        end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- preset browser: every saved preset, shown on a character wearing it, with what it consists of
+    -- -----------------------------------------------------------------------
+    local function PresetLines(at)
+        local clothes = at.AClothes or {}
+        local attach = at.AAttachments or {}
+        local function nice(key)
+            if not key or key == "" or key == "none" then return nil end
+            return string.NiceName(tostring(key))
+        end
+        local function accessory(key)
+            if not key or key == "" or key == "none" then return nil end
+            local data = hg.Accessories and hg.Accessories[key]
+            return string.NiceName(tostring(data and data.name or key))
+        end
+        local function join(...)
+            local out = {}
+            for i = 1, select("#", ...) do
+                local value = select(i, ...)
+                if value then out[#out + 1] = value end
+            end
+            return #out > 0 and table.concat(out, ", ") or "None"
+        end
+        local hands = at.ABodygroups and at.ABodygroups.HANDS
+        return {
+            {"MODEL", tostring(at.AModel or "?")},
+            {"JACKET", nice(clothes.main) or "Default"},
+            {"PANTS", nice(clothes.pants) or "Default"},
+            {"BOOTS", nice(clothes.boots) or "Default"},
+            {"GLOVES", nice(hands) or "Default"},
+            {"HEAD", join(accessory(attach[1]), accessory(attach[4]), accessory(attach[2]), accessory(attach[5]))},
+            {"BODY", join(accessory(attach[3]), accessory(attach[6]))},
+        }
+    end
+
+    -- a small live character wearing a saved look
+    local function AddPresetPreview(parent, at)
+        local data = APmodule.PlayerModels[1][at.AModel] or APmodule.PlayerModels[2][at.AModel]
+        if not data or not data.mdl then return nil end
+
+        local view = vgui.Create("DModelPanel", parent)
+        view:SetMouseInputEnabled(false)
+        view:SetModel(data.mdl)
+        view:SetFOV(19)
+        view:SetCamPos(Vector(100, 0, 36))
+        view:SetLookAt(Vector(0, 0, 36))
+        view:SetAmbientLight(Color(120, 120, 124))
+        view.AppearanceTable = at
+
+        function view:LayoutEntity(ent)
+            if not self.Prepared then
+                self.Prepared = true
+                for _, name in ipairs({"idle_suitcase", "idle_all_01", "reference"}) do
+                    local seq = ent:LookupSequence(name)
+                    if seq and seq >= 0 then
+                        ent:SetSequence(seq)
+                        break
+                    end
+                end
+                ent.GetPlayerColor = function()
+                    return view.PlayerVec or Vector(1, 1, 1)
+                end
+            end
+            ent:SetAngles(Angle(0, 0, 0))
+            ent:SetCycle(0)
+            local ok, err = pcall(ApplyCardLook, self, ent, data, nil, at)
+            if not ok and not self.LookError then
+                self.LookError = true
+                ErrorNoHalt("[Static] preset preview: " .. tostring(err) .. "\n")
+            end
+        end
+
+        function view:PostDrawModel(ent)
+            for _, attach in ipairs(at.AAttachments or {}) do
+                local accessoryData = hg.Accessories and hg.Accessories[attach]
+                if accessoryData then
+                    DrawAccesories(ent, ent, attach, accessoryData, false, true)
+                end
+            end
+            ent:SetupBones()
+        end
+
+        if hg.StaticAttachGloves then
+            hg.StaticAttachGloves(view, function()
+                local name = at.ABodygroups and at.ABodygroups.HANDS
+                return name and CsgoVariant(name) or nil
+            end)
+        end
+
+        function view:OnRemove()
+            local ent = self.Entity
+            if IsValid(ent) and ent.modelAccess then
+                for key, model in pairs(ent.modelAccess) do
+                    if IsValid(model) then model:Remove() end
+                    ent.modelAccess[key] = nil
+                end
+            end
+        end
+
+        return view
+    end
+
+    local PRESET_COLS, PRESET_ROWS = 4, 2
+
+    function OpenPresetBrowser()
+        if IsValid(ui.presets) then ui.presets:Remove() end
+
+        local entries = {}
+        local function readPresets()
+            entries = {}
+            for _, name in SortedPairs(GetPresetList()) do
+                local at = LoadPreset(name)
+                if istable(at) then
+                    entries[#entries + 1] = {name = name, at = at}
+                end
+            end
+        end
+        readPresets()
+
+        local overlay = vgui.Create("DPanel", menu)
+        ui.presets = overlay
+        overlay:SetSize(ScrW(), ScrH())
+        overlay:SetPos(0, 0)
+        overlay:MoveToFront()
+        overlay:SetAlpha(0)
+        overlay:AlphaTo(255, 0.15, 0)
+        overlay.Paint = function(this, w, h)
+            surface.SetDrawColor(0, 0, 0, 215)
+            surface.DrawRect(0, 0, w, h)
+        end
+
+        local plateX, plateY = U(130), U(46)
+        local plateW, plateH = ScrW() - U(260), ScrH() - U(92)
+        local plate = vgui.Create("DPanel", overlay)
+        plate:SetPos(plateX, plateY)
+        plate:SetSize(plateW, plateH)
+        plate.Paint = function(this, w, h)
+            surface.SetDrawColor(14, 14, 16, 252)
+            surface.DrawRect(0, 0, w, h)
+            surface.SetMaterial(gradDown)
+            surface.SetDrawColor(34, 34, 40, 110)
+            surface.DrawTexturedRect(0, 0, w, h)
+            surface.SetDrawColor(255, 255, 255, 255)
+            surface.DrawRect(0, 0, U(4), h)
+        end
+
+        local inner = vgui.Create("DPanel", plate)
+        inner:SetPos(U(36), U(26))
+        inner:SetSize(plateW - U(72), plateH - U(52))
+        inner.Paint = function() end
+
+        local page = 1
+        local pageCount = 1
+        local cards = {}
+        local grid
+
+        local pHeader = K.Header(inner, "Appearance", "Presets")
+        pHeader:AddButton("Save current look", function()
+            SaveCurrentPreset()
+        end)
+        pHeader:AddButton("Close", function()
+            if IsValid(overlay) then overlay:Remove() end
+        end, true)
+
+        local pFooter = vgui.Create("DPanel", inner)
+        pFooter:Dock(BOTTOM)
+        pFooter:SetTall(U(PAGER_H))
+        pFooter:DockMargin(0, U(8), 0, 0)
+
+        grid = vgui.Create("DPanel", inner)
+        grid:Dock(FILL)
+        grid:DockMargin(0, U(18), 0, 0)
+        grid.Paint = function(this, w, h)
+            if #entries == 0 then
+                K.Text("NO PRESETS YET", "ZC_K_Mid", w / 2, h / 2 - U(20), c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                K.Text("Press SAVE CURRENT LOOK to keep what you are wearing now.", "ZC_K_Small", w / 2, h / 2 + U(20), c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            end
+        end
+
+        local function showPage(newPage)
+            pageCount = math.max(1, math.ceil(#entries / (PRESET_COLS * PRESET_ROWS)))
+            page = math.Clamp(newPage, 1, pageCount)
+            for _, card in ipairs(cards) do
+                if IsValid(card) then card:Remove() end
+            end
+            cards = {}
+
+            local per = PRESET_COLS * PRESET_ROWS
+            local first = (page - 1) * per + 1
+            for index = first, math.min(#entries, first + per - 1) do
+                local entry = entries[index]
+                local card = vgui.Create("DPanel", grid)
+                card.Hover = 0
+                card.DeleteArmed = 0
+                local lines = PresetLines(entry.at)
+                local previewW
+
+                local view = AddPresetPreview(card, entry.at)
+
+                card.PerformLayout = function(this, w, h)
+                    previewW = math.floor(w * 0.36)
+                    if IsValid(view) then
+                        view:SetPos(U(10), U(10))
+                        view:SetSize(previewW, h - U(20))
+                    end
+                    if this.LoadButton then
+                        local bx = previewW + U(24)
+                        local bw = w - bx - U(14)
+                        local half = math.floor((bw - U(8)) / 2)
+                        this.LoadButton:SetPos(bx, h - U(52))
+                        this.LoadButton:SetSize(half, U(38))
+                        this.DeleteButton:SetPos(bx + half + U(8), h - U(52))
+                        this.DeleteButton:SetSize(bw - half - U(8), U(38))
+                    end
                 end
 
-                return grid
-            end)
-        end)
-    end
+                card.Think = function(this)
+                    this.Hover = LerpFT(0.2, this.Hover or 0, this:IsHovered() and 1 or 0)
+                    if this.DeleteArmed > 0 and CurTime() > this.DeleteArmed then this.DeleteArmed = 0 end
+                end
 
-    local function OpenFacemapMenu()
-        local modelData = main:GetCurrentModelData()
-        if not modelData then return end
-        local facemapKey = hg.Appearance.FacemapsModels and hg.Appearance.FacemapsModels[modelData.mdl]
-        local facemapSet = facemapKey and hg.Appearance.FacemapsSlots[facemapKey]
-        if not facemapSet then return end
-        OpenSelectorPanel("Facemap", "Facemap", "Select facemap", function(scroll)
-            local grid = CreateCardGrid(scroll)
-            for k, _ in SortedPairs(facemapSet) do
-                AddSelectorCard(grid, scroll, {
-                    title = k,
-                    subtitle = "Face",
-                    model = modelData.mdl,
-                    camera = CARD_VIEWS.face,
-                    modelData = modelData,
-                    overrides = {facemap = k},
-                    isActive = function()
-                        return (main.AppearanceTable.AFacemap or "Default") == k
-                    end,
-                    onClick = function()
-                        main.AppearanceTable.AFacemap = k
-                        main:SyncSharedPreview()
-                        surface.PlaySound("player/weapon_draw_0" .. math.random(2, 5) .. ".wav")
+                card.Paint = function(this, w, h)
+                    local v = Lerp(this.Hover, 26, 34)
+                    surface.SetDrawColor(v, v, v + 3, 250)
+                    surface.DrawRect(0, 0, w, h)
+                    surface.SetDrawColor(10, 10, 12, 255)
+                    surface.DrawRect(U(10), U(10), previewW or U(100), h - U(20))
+                    surface.SetMaterial(gradDown)
+                    surface.SetDrawColor(60, 60, 68, 70)
+                    surface.DrawTexturedRect(U(10), U(10), previewW or U(100), h - U(20))
+                    K.Outline(0, 0, w, h, Color(255, 255, 255, 25 + 50 * (this.Hover or 0)))
+
+                    local tx = (previewW or U(100)) + U(24)
+                    local tw = w - tx - U(14)
+                    K.Text(K.Fit(entry.name, "ZC_K_Mid", tw), "ZC_K_Mid", tx, U(28), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    if entry.at.AName and entry.at.AName ~= "" then
+                        K.Text(K.Fit(string.upper(entry.at.AName), "ZC_AP2_Cap", tw), "ZC_AP2_Cap", tx, U(54), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                     end
-                })
+                    surface.SetDrawColor(255, 255, 255, 40)
+                    surface.DrawRect(tx, U(70), tw, 1)
+
+                    local y = U(86)
+                    for _, line in ipairs(lines) do
+                        K.Text(line[1], "ZC_AP2_Cap", tx, y, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                        K.Text(K.Fit(line[2], "ZC_K_Small", tw - U(78)), "ZC_K_Small", tx + U(78), y, c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                        y = y + U(30)
+                    end
+                end
+
+                card.LoadButton = K.Button(card, "Load", function()
+                    local at = LoadPreset(entry.name)
+                    if at then
+                        UpdateAppearance(at)
+                        RefreshTab()
+                        surface.PlaySound("buttons/button14.wav")
+                        notification.AddLegacy("Preset '" .. entry.name .. "' loaded!", NOTIFY_GENERIC, 3)
+                        if IsValid(overlay) then overlay:Remove() end
+                    else
+                        surface.PlaySound("buttons/button10.wav")
+                        notification.AddLegacy("Failed to load preset!", NOTIFY_ERROR, 3)
+                    end
+                end, true)
+
+                card.DeleteButton = K.Button(card, "Delete", function()
+                    if card.DeleteArmed > 0 then
+                        DeletePreset(entry.name)
+                        surface.PlaySound("buttons/button15.wav")
+                        readPresets()
+                        showPage(page)
+                    else
+                        card.DeleteArmed = CurTime() + 2.5
+                    end
+                end)
+                local deletePaint = card.DeleteButton.Paint
+                card.DeleteButton.Paint = function(this, w, h)
+                    this.Label = card.DeleteArmed > 0 and "Sure?" or "Delete"
+                    return deletePaint(this, w, h)
+                end
+
+                cards[#cards + 1] = card
+                K.FadeIn(card)
             end
+            grid:InvalidateLayout(true)
+        end
+
+        grid.PerformLayout = function(this, w, h)
+            if w < U(100) or h < U(100) then return end
+            local gap = U(14)
+            local cardW = math.floor((w - gap * (PRESET_COLS - 1)) / PRESET_COLS)
+            local cardH = math.floor((h - gap * (PRESET_ROWS - 1)) / PRESET_ROWS)
+            for index, card in ipairs(cards) do
+                if IsValid(card) then
+                    card:SetPos(((index - 1) % PRESET_COLS) * (cardW + gap), math.floor((index - 1) / PRESET_COLS) * (cardH + gap))
+                    card:SetSize(cardW, cardH)
+                end
+            end
+        end
+
+        BuildPager(pFooter, K, function() return page, pageCount end, function(delta)
+            showPage(math.Clamp(page + delta, 1, pageCount))
+        end, function()
+            return #entries .. (#entries == 1 and " PRESET" or " PRESETS") .. "  ·  LOAD PUTS A LOOK ON YOUR CHARACTER, SAVE KEEPS IT"
         end)
-    end
 
-    local function ToggleRotate()
-        OpenSelectorPanel("Rotate", "Rotate", "Select silhouette direction", function(scroll)
-            AddSelectorTextRow(scroll, "Front", function()
-                return not main.PreviewRotated
-            end, function()
-                main.PreviewRotated = false
-                main:SyncSharedPreview()
-                surface.PlaySound("pwb2/weapons/iron.wav")
-            end)
-            AddSelectorTextRow(scroll, "Back", function()
-                return main.PreviewRotated
-            end, function()
-                main.PreviewRotated = true
-                main:SyncSharedPreview()
-                surface.PlaySound("pwb2/weapons/iron.wav")
-            end)
-        end)
-    end
-
-    local sizeX, sizeY = ScrW(), ScrH()
-    local sidebarTop = S(520)
-    local sidebarWidth = math.ceil(sidebarTop + SLOPE * sizeY) + 2
-    local sidebar = vgui.Create("DPanel", self)
-    sidebar:SetSize(sidebarWidth, sizeY)
-    sidebar:SetPos(-sidebarWidth, 0)
-    sidebar.TargetX = 0
-    sidebar.EdgeTop = sidebarTop
-    sidebar.SidebarRoot = sidebar
-    sidebar.Think = function(this)
-        local x, y = this:GetPos()
-        local targetX = this.TargetX or x
-        local nextX = Lerp(FrameTime() * appearance_panel_slide_speed, x, targetX)
-        if math.abs(targetX - nextX) < 1 then
-            nextX = targetX
-        end
-        this:SetPos(math.Round(nextX), y)
-    end
-    sidebar.Paint = function(this, w, h)
-        surface.SetDrawColor(ap_panel)
-        DrawSlanted(0, 0, sidebarTop, h)
-    end
-
-    local sidebarHeader = vgui.Create("DPanel", sidebar)
-    sidebarHeader:Dock(TOP)
-    sidebarHeader:SetTall(S(100))
-    sidebarHeader.Paint = function(this, w, h)
-        draw.SimpleText("APPEARANCE", "ZC_AP_Title", S(36), S(42), ap_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        draw.SimpleText("How you look.", "ZC_AP_Small", S(36), S(76), ap_text_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    end
-
-    local mainPanel = vgui.Create("DPanel", self)
-    mainPanel:SetSize(sizeX - sidebarWidth, sizeY)
-    mainPanel:SetPos(sizeX, 0)
-    mainPanel.TargetX = sidebarWidth
-    mainPanel.Think = function(this)
-        local x, y = this:GetPos()
-        local targetX = this.TargetX or x
-        local nextX = Lerp(FrameTime() * appearance_panel_slide_speed, x, targetX)
-        if math.abs(targetX - nextX) < 1 then
-            nextX = targetX
-        end
-        this:SetPos(math.Round(nextX), y)
-    end
-    mainPanel.Paint = function() end
-    self.AppearancePreviewX = sidebarWidth + MenuUnit(appearance_preview_shift_x)
-    self.AppearancePreviewY = MenuUnit(appearance_preview_shift_y)
-    self:SyncSharedPreview()
-
-    local header = vgui.Create("DPanel", mainPanel)
-    header:Dock(TOP)
-    header:SetTall(MenuUnit(appearance_header_height))
-    header.Paint = function() end
-
-    local headerTitle = vgui.Create("DLabel", header)
-    headerTitle:SetPos(MenuUnit(25), MenuUnit(18))
-    headerTitle:SetFont("ZCity_Menu_Settings_Medium")
-    headerTitle:SetTextColor(appearance_color_white)
-    headerTitle:SetText("YOU")
-    headerTitle:SizeToContents()
-
-    local headerHint = vgui.Create("DLabel", header)
-    headerHint:SetPos(MenuUnit(25), MenuUnit(45))
-    headerHint:SetFont("ZCity_Menu_Settings_Tiny")
-    headerHint:SetTextColor(appearance_color_text_dim)
-    headerHint:SetText("How you look.")
-    headerHint:SizeToContents()
-
-    selectorPanel = vgui.Create("DPanel", mainPanel)
-    selectorPanel:SetSize(MenuUnit(appearance_selector_width), mainPanel:GetTall())
-    selectorPanel.ClosedX = mainPanel:GetWide()
-    selectorPanel.OpenX = mainPanel:GetWide() - selectorPanel:GetWide()
-    selectorPanel.TargetX = selectorPanel.ClosedX
-    selectorPanel:SetPos(selectorPanel.ClosedX, 0)
-    selectorPanel.Paint = function(this, w, h)
-        surface.SetDrawColor(17, 18, 23, 246)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(255, 255, 255, 255)
-        surface.DrawRect(0, 0, S(4), h)
-    end
-    selectorPanel.Think = function(this)
-        local x = this:GetX()
-        local targetX = this.TargetX or x
-        local nextX = LerpFT(0.18, x, targetX)
-        if math.abs(targetX - nextX) < 1 then
-            nextX = targetX
-        end
-        if not main.RestoringToMenu then
-            main.SelectorOpenLerp = LerpFT(appearance_name_fade_speed, main.SelectorOpenLerp or 0, targetX == this.OpenX and 1 or 0)
-            if IsValid(previewNameLabel) then
-                previewNameLabel:SetAlpha(math.Round(255 * (1 - (main.SelectorOpenLerp or 0))))
-            end
-            if IsValid(nameEntry) then
-                nameEntry:SetAlpha(math.Round(255 * (1 - (main.SelectorOpenLerp or 0))))
-                nameEntry:SetMouseInputEnabled((main.SelectorOpenLerp or 0) < 0.05)
-            end
-            if IsValid(main.SharedPreviewHolder) then
-                main.SharedPreviewHolder.TargetX = (main.AppearancePreviewX or main.SharedPreviewHolder.TargetX or main.SharedPreviewHolder:GetX()) - math.floor((main.PreviewSelectorShiftX or 0) * (main.SelectorOpenLerp or 0))
-                main.SharedPreviewHolder.TargetY = main.AppearancePreviewY or main.SharedPreviewHolder.TargetY or main.SharedPreviewHolder:GetY()
+        -- saving a preset from here refreshes the list
+        showPage(1)
+        overlay.Think = function(this)
+            -- a new preset file appeared (saved from the dialog): pick it up
+            if CurTime() > (this.NextScan or 0) then
+                this.NextScan = CurTime() + 1
+                local names = GetPresetList()
+                if #names ~= #entries then
+                    readPresets()
+                    showPage(page)
+                end
             end
         end
-        this:SetPos(math.Round(nextX), 0)
     end
 
-    local selectorHeader = vgui.Create("DPanel", selectorPanel)
-    selectorHeader:Dock(TOP)
-    selectorHeader:SetTall(MenuUnit(appearance_header_height))
-    selectorHeader.Paint = function(this, w, h)
-        surface.SetDrawColor(255, 255, 255, 40)
-        surface.DrawRect(S(4), h - MenuUnit(1), w - S(4), MenuUnit(1))
+    -- -----------------------------------------------------------------------
+    -- go
+    -- -----------------------------------------------------------------------
+    savedSnapshot = BuildComparableAppearanceTable(ui.AppearanceTable)
+    menu.AppearanceUI = ui
+    if menu.UseAppearanceMenuMusic then menu:UseAppearanceMenuMusic() end
+
+    -- the dock removes this panel when it closes: make sure the character is released even then
+    root.OnRemove = function()
+        ui.Release(false)
     end
 
-    selectorHeaderTitle = vgui.Create("DLabel", selectorHeader)
-    selectorHeaderTitle:SetPos(MenuUnit(18), MenuUnit(18))
-    selectorHeaderTitle:SetFont("ZCity_Menu_Settings_Small")
-    selectorHeaderTitle:SetTextColor(appearance_color_white)
-    selectorHeaderTitle:SetText("")
-    selectorHeaderTitle:SizeToContents()
+    local returnButton = K.Button(page, "Return", function() TryExit() end)
+    returnButton:SetPos(U(40), U(34))
+    ui.returnButton = returnButton
 
-    selectorHeaderHint = vgui.Create("DLabel", selectorHeader)
-    selectorHeaderHint:SetPos(MenuUnit(18), MenuUnit(45))
-    selectorHeaderHint:SetFont("ZCity_Menu_Settings_Tiny")
-    selectorHeaderHint:SetTextColor(appearance_color_text_dim)
-    selectorHeaderHint:SetText("")
-    selectorHeaderHint:SizeToContents()
+    ui.SelectTab = SelectTab
+    ui.ShowPage = ShowPage
+    ui.Sync = Sync
 
-    selectorContent = vgui.Create("DPanel", selectorPanel)
-    selectorContent:Dock(FILL)
-    selectorContent:DockMargin(0, 0, 0, MenuUnit(8))
-    selectorContent.Paint = function() end
-
-    previewNameLabel = vgui.Create("DLabel", mainPanel)
-    previewNameLabel:SetFont("ZCity_Menu_Settings_Tiny")
-    previewNameLabel:SetTextColor(appearance_color_text_dim)
-    previewNameLabel:SetText("NAME")
-    previewNameLabel:SizeToContents()
-    previewNameLabel:SetPos(self.AppearancePreviewX - sidebarWidth, MenuUnit(86))
-
-    nameEntry = vgui.Create("DTextEntry", mainPanel)
-    nameEntry:SetSize(MenuUnit(appearance_name_width), MenuUnit(28))
-    nameEntry:SetPos(self.AppearancePreviewX - sidebarWidth - MenuUnit(8), MenuUnit(102))
-    nameEntry:SetFont("ZCity_Menu_Settings_Small")
-    nameEntry:SetText(main.AppearanceTable.AName or "")
-    nameEntry:SetUpdateOnType(true)
-    nameEntry:SetContentAlignment(5)
-    nameEntry.Paint = function(this, w, h)
-        surface.SetDrawColor(20, 20, 20, 240)
-        surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(appearance_color_white.r, appearance_color_white.g, appearance_color_white.b, 120)
-        surface.DrawOutlinedRect(0, 0, w, h, 1)
-        this:DrawTextEntryText(color_white, Color(120, 130, 180), color_white)
-    end
-    function nameEntry:OnValueChange(val)
-        main.AppearanceTable.AName = val
-        main:SyncSharedPreview()
-    end
-
-    savedAppearanceSnapshot = BuildComparableAppearanceTable(main.AppearanceTable)
-
-    CreateAppearanceTextButton(sidebar, "Model", function() OpenModelMenu() end, function() return main.ActiveSection == "Model" end)
-    local HAT, FACE, BODY = {head = true, ears = true}, {face = true}, {torso = true, spine = true}
-    CreateAppearanceTextButton(sidebar, "Hat", function() OpenAccessorySlot({1, 4}, "Hat", HAT) end, function() return main.ActiveSection == "Hat" end)
-    CreateAppearanceTextButton(sidebar, "Face", function() OpenAccessorySlot({2, 5}, "Face", FACE) end, function() return main.ActiveSection == "Face" end)
-    CreateAppearanceTextButton(sidebar, "Body", function() OpenAccessorySlot({3, 6}, "Body", BODY) end, function() return main.ActiveSection == "Body" end)
-    CreateAppearanceTextButton(sidebar, "Jacket", function() OpenClothesMenu("main", "Jacket", true) end, function() return main.ActiveSection == "Jacket" end)
-    CreateAppearanceTextButton(sidebar, "Pants", function() OpenClothesMenu("pants", "Pants") end, function() return main.ActiveSection == "Pants" end)
-    CreateAppearanceTextButton(sidebar, "Boots", function() OpenClothesMenu("boots", "Boots") end, function() return main.ActiveSection == "Boots" end)
-    CreateAppearanceTextButton(sidebar, "Gloves", function() OpenGlovesMenu() end, function() return main.ActiveSection == "Gloves" end)
-    CreateAppearanceTextButton(sidebar, "Facemap", function() OpenFacemapMenu() end, function() return main.ActiveSection == "Facemap" end)
-
-    -- bottom-docked: Return sits lowest, the action bars stack above it
-    local returnBtn = CreateAppearanceTextButton(sidebar, "Return", function() TryExitAppearance() end)
-    returnBtn:Dock(BOTTOM)
-    returnBtn:DockMargin(S(36), S(5), 0, S(24))
-
-    local lowerActions = vgui.Create("DPanel", sidebar)
-    lowerActions:Dock(BOTTOM)
-    lowerActions:DockMargin(0, 0, 0, S(14))
-    lowerActions:SetTall(S(45) * 5)
-    lowerActions.SidebarRoot = sidebar
-    lowerActions.Paint = function() end
-
-    CreateAppearanceTextButton(lowerActions, "Rotate", function() ToggleRotate() end, function() return main.ActiveSection == "Rotate" end)
-    CreateAppearanceTextButton(lowerActions, "Apply", function() main.ActiveSection = "Apply" CloseSelectorPanel() ApplyAppearance() end, function() return main.ActiveSection == "Apply" end)
-    CreateAppearanceTextButton(lowerActions, "Save Preset", function() main.ActiveSection = "Save Preset" CloseSelectorPanel() SaveCurrentPreset() end, function() return main.ActiveSection == "Save Preset" end)
-    CreateAppearanceTextButton(lowerActions, "Load Preset", function() main.ActiveSection = "Load Preset" CloseSelectorPanel() LoadCurrentPreset() end, function() return main.ActiveSection == "Load Preset" end)
-    CreateAppearanceTextButton(lowerActions, "Delete Preset", function() main.ActiveSection = "Delete Preset" CloseSelectorPanel() DeleteCurrentPreset() end, function() return main.ActiveSection == "Delete Preset" end)
-
-    function self:Close()
-        TryExitAppearance()
-    end
-    self:CallbackAppearance()
+    Sync()
+    SelectTab("model", 1)
+    return ui
 end
-
-vgui.Register( "Static_AppearanceMenu", PANEL, "ZFrame")
-
-concommand.Add("hg_static_appearance_menu",function()
-    print('use esc menu')
-end)
 
 function hg.StaticApperanceMenu(ParentPanel)
     if hg.Appearance.PrecacheModels then
         hg.Appearance.PrecacheModels()
     end
 
-    hg.PointShop:SendNET( "SendPointShopVars", nil, function( data )
-        if IsValid(StaticAppearancePanel) then
-            StaticAppearancePanel:Close()
+    local function build()
+        if not IsValid(ParentPanel) then return end
+        -- the page belongs to the esc menu: its panel is the parent (or the grandparent when it is docked)
+        local menu = ParentPanel:GetParent()
+        if IsValid(menu) and not menu.IsStaticMenuPanel then menu = menu:GetParent() end
+        if not IsValid(menu) then
+            ErrorNoHalt("[Static] appearance page: could not find the esc menu (needs to be opened from the esc menu)\n")
+            return
         end
-        StaticAppearancePanel = vgui.Create("Static_AppearanceMenu",ParentPanel)
-        StaticAppearancePanel:SetSize(ParentPanel:GetWide(),ParentPanel:GetTall())
-        StaticAppearancePanel:SetPos(0,0)
-    end)
-    
+        if menu.AppearanceUI and menu.AppearanceUI.Release then
+            menu.AppearanceUI.Release(false)
+        end
+        BuildAppearancePage(ParentPanel, menu)
+    end
+
+    -- the shop data decides which accessories this player owns, so it is asked for first
+    if hg.PointShop and hg.PointShop.SendNET then
+        hg.PointShop:SendNET("SendPointShopVars", nil, function() build() end)
+    else
+        build()
+    end
 end
 
 -- Anything that still asks for the old name gets this menu too (the esc menu itself calls hg.StaticApperanceMenu,
 -- so another addon replacing hg.CreateApperanceMenu later cannot take the menu over).
 hg.CreateApperanceMenu = hg.StaticApperanceMenu
+hg.StaticMenu = hg.StaticMenu or {}
+hg.StaticMenu.DrawAppearance = hg.StaticApperanceMenu
+
+concommand.Add("hg_static_appearance_menu",function()
+    print('use esc menu')
+end)
 
 
 -- console helper: prints every glove name the menu can see (use it if CS:GO gloves are missing from the menu)

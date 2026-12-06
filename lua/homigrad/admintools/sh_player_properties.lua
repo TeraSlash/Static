@@ -573,6 +573,35 @@ properties.Add( "amputate_limb", {
 	end
 } )
 
+properties.Add( "nuggify", {
+	MenuLabel = "Nuggify ♥", -- the heart
+	Order = 16, -- The order to display this property relative to other properties
+	MenuIcon = "icon16/heart.png", -- The icon to display next to the property
+
+	Filter = check,
+	Action = function( self, ent ) -- The action to perform upon using the property ( Clientside )
+		self:MsgStart()
+			net.WriteEntity( ent )
+		self:MsgEnd()
+	end,
+	Receive = function( self, length, ply ) -- The action to perform upon using the property ( Serverside )
+		local ent = net.ReadEntity()
+
+		if ( !self:Filter( ent, ply ) ) then return end
+		ent = hg.RagdollOwner( ent ) or ent
+		if not IsValid( ent ) or not ent:IsPlayer() then return end
+
+		-- all four limbs off, healed, and no pain / depression / panic until they respawn (sv_afk_limbs_off_autoheal.lua)
+		if not hg.NuggifyPlayer or not hg.NuggifyPlayer( ent, "You were nuggified." ) then
+			ply:ChatPrint( "Could not nuggify " .. ent:Nick() .. " (dead, or the AFK script is not loaded)." )
+			return
+		end
+
+		ply:ChatPrint( "Nuggified " .. ent:Nick() .. "." )
+		print(tostring(ply:Nick() or ply) .." has nuggified ".. tostring(ent:Nick() or ent))
+	end
+} )
+
 local function doorCheck(self, ent, ply)
     if not ply:IsAdmin() then return false end
     if not IsValid(ent) then return false end

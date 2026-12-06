@@ -1,9 +1,11 @@
--- AFK for two minutes (in ANY situation):
+-- AFK for two minutes (in ANY situation) - or "Nuggify" in the context menu - "nuggifies" a player:
 --   * all four limbs are blown off (arms and legs - torso and head stay),
---   * you are healed completely, and stay healed (no bleeding from the stumps, no pain, no shock, no unconsciousness),
---   * depression and panic attacks are switched off.
--- Nothing is undone when you come back: the limbs stay gone until you respawn. While you are idle the healing and the
--- "no depression / no panic" keep being applied, so an AFK player cannot bleed out or spiral.
+--   * they are healed completely (no bleeding from the stumps, no shock, no unconsciousness),
+--   * depression, panic attacks and pain are switched off - for the REST OF THAT LIFE, not only while idle.
+--     (Missing limbs make the game add depression every second, and the hunger / pain modules keep adding pain, so
+--     the calm is re-applied on every organism tick and the depression module is skipped for nuggified players.)
+-- Nothing is undone when you come back: the limbs stay gone until you respawn. While you are idle the healing keeps
+-- being applied as well, so an AFK player cannot bleed out.
 --
 -- Server console variables:
 --   hg_afk_limbs_off 1        1 = enabled, 0 = disabled
@@ -32,12 +34,15 @@ net.Receive("Static_AfkActive", function(_, ply)
 end)
 
 hook.Add("StartCommand", "Static_AfkTrackInput", function(ply, cmd)
-    if not IsValid(ply) or ply:IsBot() then return end
+    -- (runs every tick for every player: an active player is only looked at twice a second)
+    local now = CurTime()
+    if (ply.AfkLastInput or 0) > now - 0.5 then return end
+    if ply:IsBot() then return end
 
     if cmd:GetButtons() ~= 0
         or cmd:GetForwardMove() ~= 0 or cmd:GetSideMove() ~= 0 or cmd:GetUpMove() ~= 0
         or cmd:GetMouseX() ~= 0 or cmd:GetMouseY() ~= 0 or cmd:GetImpulse() ~= 0 then
-        ply.AfkLastInput = CurTime()
+        ply.AfkLastInput = now
     end
 end)
 
@@ -52,6 +57,7 @@ end)
 -- a new life starts clean (the organism is rebuilt on spawn, so the limbs are back as well)
 hook.Add("PlayerSpawn", "Static_AfkReset", function(ply)
     ply.AfkLimbsGone = false
+    ply.Nuggified = false
     ply.AfkLastInput = CurTime()
     ply.AfkForcedUntil = nil
 end)
@@ -66,14 +72,36 @@ local function ClearWounds(ply, org)
     org.internalBleed = 0
     org.arteria = 0
     org.rarmartery, org.larmartery, org.rlegartery, org.llegartery, org.spineartery = 0, 0, 0, 0, 0
-    org.wounds = {}
-    org.arterialwounds = {}
 
-    -- (only talk to the clients when there was something to remove)
+    -- (only touch the tables / talk to the clients when there was something to remove)
     if hadWounds then
+        org.wounds = {}
+        org.arterialwounds = {}
         ply:SetNetVar("wounds", {})
         ply:SetNetVar("arterialwounds", {})
     end
+end
+
+-- pain, depression, panic and hunger-pain at zero. This is the part that must hold for the whole life of a nuggified
+-- player (it does NOT touch blood, bleeding, brain or health - after coming back they can still be hurt / killed).
+local function KeepCalm(ply)
+    local org = ply.organism
+    if not istable(org) or not org.alive then return end
+
+    -- pain (the amputation pain, hunger pain, jaw / ischemia pain ... all end up in these)
+    org.pain, org.painadd, org.avgpain, org.shock, org.hurt, org.hurtadd = 0, 0, 0, 0, 0, 0
+    org.nearpainlimit = false
+    org.painUnconscious = false
+    org.painUnconsciousTime = 0
+
+    -- hunger is a source of pain (and of stomach / heart damage) - an idle player gets very hungry
+    org.hungry = 0
+    org.hungryDmgCd = CurTime() + 3600
+
+    -- depression, self-harm urges, panic attacks
+    org.depression, org.depressionadd, org.depressionBlood = 0, 0, 0
+    org.selfharmUntil, org.selfharmPendingUntil = 0, nil
+    org.panicattack, org.panicattackadd, org.panicattackActive = 0, 0, false
 end
 
 -- heals everything that could kill or hurt an idle player, and keeps depression and panic at zero
@@ -82,30 +110,30 @@ local function KeepHealedAndCalm(ply)
     if not istable(org) or not org.alive then return end
 
     ClearWounds(ply, org)
+    KeepCalm(ply)
 
     org.blood = 5000
-    org.pain, org.painadd, org.avgpain, org.shock, org.hurt, org.hurtadd = 0, 0, 0, 0, 0, 0
-    org.nearpainlimit = false
-    org.painUnconscious = false
     org.otrub = false
     org.consciousness = 1
     org.disorientation = 0
     org.heartstop = false
     org.brain, org.brainHemorrhage, org.brainBleedRate = 0, 0, 0
     if istable(org.o2) and org.o2.range then org.o2[1] = org.o2.range end
-
-    -- depression, self-harm urges, panic attacks, fear
-    org.depression, org.depressionadd, org.depressionBlood = 0, 0, 0
-    org.selfharmUntil, org.selfharmPendingUntil = 0, nil
-    org.panicattack, org.panicattackadd, org.panicattackActive = 0, 0, false
     org.fear, org.fearadd = 0, 0
 
     if ply:Health() < ply:GetMaxHealth() then ply:SetHealth(ply:GetMaxHealth()) end
 end
 
-local function BlowOffLimbs(ply)
+local WrapDepressionModule
+
+local function BlowOffLimbs(ply, message)
     local org = ply.organism
-    if not istable(org) or not org.alive then return end
+    if not istable(org) or not org.alive then return false end
+
+    -- from now on the player is "nuggified": calm (no pain / depression / panic) until they respawn
+    ply.AfkLimbsGone = true
+    ply.Nuggified = true
+    WrapDepressionModule()
 
     -- a clean, fully healed body first ...
     hg.organism.Clear(org)
@@ -120,10 +148,51 @@ local function BlowOffLimbs(ply)
         end)
     end
 
-    ply.AfkLimbsGone = true
-    ply:ChatPrint("[AFK] You were away for " .. math.floor(cv_time:GetFloat() / 60 * 10) / 10 .. " minutes: your limbs were blown off and you were healed.")
-    print("[AFK] " .. ply:Nick() .. " was idle for " .. cv_time:GetInt() .. "s: limbs blown off, healed")
+    ply:ChatPrint(message or "AFK for too long, nuggified.")
+    return true
 end
+
+-- used by the AFK check and by the "Nuggify" context-menu entry (sh_player_properties.lua)
+hg = hg or {}
+function hg.NuggifyPlayer(ply, message)
+    if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return false end
+    if not istable(ply.organism) or not ply.organism.alive then return false end
+    return BlowOffLimbs(ply, message)
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- keeping a nuggified player calm for the rest of the life
+-- ---------------------------------------------------------------------------------------------
+-- 1) the depression module is skipped for them (amputated limbs and broken bones would otherwise add depression
+--    every single second, and the self-harm / "end it" urges follow from that)
+local depressionWrapper
+function WrapDepressionModule()
+    local modules = hg and hg.organism and hg.organism.module
+    local depression = modules and modules.depression
+    if not depression or not isfunction(depression[2]) or depression[2] == depressionWrapper then return end
+
+    local original = depression[2]
+    depressionWrapper = function(owner, org, timeValue)
+        if IsValid(owner) and owner.Nuggified then
+            org.depression, org.depressionadd, org.depressionBlood = 0, 0, 0
+            if owner.selfharming and hg.organism.EndSelfHarm then pcall(hg.organism.EndSelfHarm, owner) end
+            return
+        end
+        return original(owner, org, timeValue)
+    end
+    depression[2] = depressionWrapper
+end
+
+-- 2) after every organism tick (last in line) the pain / depression / panic values are put back to zero
+-- (this runs for every organism ten times a second, so the first check is just one field)
+hook.Add("Org Think", "Static_NuggifiedStayCalm", function(owner, org, timeValue)
+    if not owner.Nuggified or not owner:IsPlayer() or not owner:Alive() then return end
+    KeepCalm(owner)
+end, HOOK_MONITOR_LOW)
+
+-- (the module may not exist yet when this file loads, and a lua refresh replaces it: look again now and then)
+hook.Add("InitPostEntity", "Static_NuggifiedWrapDepression", WrapDepressionModule)
+timer.Create("Static_NuggifiedWrapCheck", 5, 0, WrapDepressionModule)
 
 -- ---------------------------------------------------------------------------------------------
 -- twice a second
@@ -142,7 +211,8 @@ timer.Create("Static_AfkLimbsOff", 0.5, 0, function()
 
         if idle then
             if not ply.AfkLimbsGone then
-                BlowOffLimbs(ply)
+                BlowOffLimbs(ply, "AFK for too long, nuggified.")
+                print("[AFK] " .. ply:Nick() .. " was idle for " .. cv_time:GetInt() .. "s: nuggified")
             else
                 KeepHealedAndCalm(ply)
             end

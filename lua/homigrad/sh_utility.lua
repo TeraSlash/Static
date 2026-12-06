@@ -833,7 +833,18 @@ local IsValid = IsValid
 
 	function hg.eyeTrace(ply, dist, ent, aim_vector, startpos, fFilter)
 		local start, aim, filter, trace, headm = hg.eye(ply, dist, ent, aim_vector, startpos)
-		if not start then return end
+		if not start then
+			-- hg.eye has nothing to work with (the model has no neck bone: custom / still loading model, odd skeleton):
+			-- trace from the plain eyes instead of handing callers nil, they all do tr.Entity / tr.HitPos right away
+			if not (IsValid(ply) and ply:IsPlayer()) then return end
+			local eyes = ply:EyePos()
+			local dir = isangle(aim_vector) and aim_vector:Forward() or (isvector(aim_vector) and aim_vector or ply:GetAimVector())
+			return util.TraceLine({
+				start = eyes,
+				endpos = eyes + dir * (dist or 60),
+				filter = fFilter or ply
+			}), nil, nil
+		end
 		--if ply.lasteyetrace == RealTime() and ply.cachedeyetrace and (ply.lasteyetracedist == dist) then return ply.cachedeyetrace, trace, headm end
 		--ply.lasteyetrace = RealTime()
 		--ply.lasteyetracedist = dist

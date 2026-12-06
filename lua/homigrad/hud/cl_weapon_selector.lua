@@ -23,8 +23,8 @@ WS.StackState = WS.StackState or {}
 -- Weapon wheel (bottom right corner): three icons on a small arc, no background.
 -- The selected weapon sits up-left of the corner, the next one above it and the previous one below it.
 -- Sizes are fractions of the screen height.
-local WHEEL_RING = 0.115           -- distance of the icons from the corner pivot
-local WHEEL_ICON_W = 0.10        -- width of the selected icon
+local WHEEL_RING = 0.165           -- distance of the icons from the corner pivot
+local WHEEL_ICON_W = 0.145        -- width of the selected icon
 local WHEEL_INSET = -0.25           -- pivot sits this far past the corner (x ring), which pushes the two side icons partly off screen
 local WHEEL_SHADOW_ALPHA = 150    -- darkness of the soft shadow behind the icons (0 = none)
 local WHEEL_SELECT_ANGLE = 225     -- screen angle of the selected weapon (225 = up-left)
@@ -140,6 +140,41 @@ local function WS_BuildWheelList(ply)
     return list
 end
 
+-- soft-shadow polygons: 12 circles of growing size around the wheel pivot (rebuilt only when the resolution changes)
+local shadowPolys, shadowW, shadowH
+local function WS_GetShadowPolys(sw, sh, cx, cy, reach)
+    if shadowPolys and shadowW == sw and shadowH == sh then return shadowPolys end
+
+    local layers = 12
+    shadowPolys, shadowW, shadowH = {}, sw, sh
+    for layer = 1, layers do
+        local poly = {}
+        local r = reach * (layer / layers)
+        for k = 0, 35 do
+            local a = math.rad(k * 10)
+            poly[#poly + 1] = {x = cx + math.cos(a) * r, y = cy + math.sin(a) * r}
+        end
+        shadowPolys[layer] = poly
+    end
+    return shadowPolys
+end
+
+-- the list of weapons only changes when weapons are picked up / dropped, so it is rebuilt a few times a second
+-- instead of every frame (it sorts and allocates)
+local wheelList, wheelListAt, wheelListFor = {}, 0, nil
+local function WS_GetWheelList(ply)
+    local now = RealTime()
+    if wheelListFor ~= ply or now >= wheelListAt then
+        wheelList = WS_BuildWheelList(ply)
+        wheelListAt = now + 0.1
+        wheelListFor = ply
+    end
+    return wheelList
+end
+
+-- reused colours for the slot numbers (WS.DrawText builds two new ones per call)
+local numShadow, numText = Color(0, 0, 0, 255), Color(255, 255, 255, 255)
+
 function WS.WeaponSelectorDraw( ply )
     if not IsValid( ply ) or not ply:Alive() or GetGlobalBool("RadialInventory", false) then return end
 
@@ -149,7 +184,7 @@ function WS.WeaponSelectorDraw( ply )
         WS.SelectedSlotPos = -1
     end
 
-    local list = WS_BuildWheelList(ply)
+    local list = WS_GetWheelList(ply)
     local count = #list
     if count < 1 then return end
 
@@ -184,20 +219,13 @@ function WS.WeaponSelectorDraw( ply )
     local baseAlpha = 1
 
     -- soft shadow behind the icons that fades out just past the selected weapon
+    -- (the polygons only depend on the screen size, so they are built once and reused)
     if WHEEL_SHADOW_ALPHA > 0 then
-        local reach = ring + sh * WHEEL_ICON_W * 0.55
-        local layers = 12
+        local polys = WS_GetShadowPolys(sw, sh, cx, cy, ring + sh * WHEEL_ICON_W * 0.55)
         draw.NoTexture()
-        for layer = 1, layers do
-            local t = layer / layers
-            local poly = {}
-            local r = reach * t
-            for k = 0, 35 do
-                local a = math.rad(k * 10)
-                poly[#poly + 1] = {x = cx + math.cos(a) * r, y = cy + math.sin(a) * r}
-            end
-            surface.SetDrawColor(0, 0, 0, WHEEL_SHADOW_ALPHA / layers * 0.9)
-            surface.DrawPoly(poly)
+        surface.SetDrawColor(0, 0, 0, WHEEL_SHADOW_ALPHA / #polys * 0.9)
+        for layer = 1, #polys do
+            surface.DrawPoly(polys[layer])
         end
     end
 
@@ -217,8 +245,14 @@ function WS.WeaponSelectorDraw( ply )
         local iconX = cx + math.cos(rad) * ring - iconW * 0.5
         local iconY = cy + math.sin(rad) * ring - iconH * 0.5
 
+        if not IsValid(entry.wep) then continue end
+
         WS_DrawWeaponIcon(entry.wep, iconX, iconY, iconW, iconH, alpha, 0)
-        WS.DrawText(entry.slot + 1, "HomigradFontSmall", iconX - 6, iconY + iconH * 0.5 - 8, ColorAlpha(color_white, alpha), TEXT_ALIGN_RIGHT)
+
+        numShadow.a, numText.a = alpha, alpha
+        local textX, textY = iconX - 6, iconY + iconH * 0.5 - 8
+        draw.DrawText(entry.slot + 1, "HomigradFontSmall", textX + 2, textY + 2, numShadow, TEXT_ALIGN_RIGHT)
+        draw.DrawText(entry.slot + 1, "HomigradFontSmall", textX, textY, numText, TEXT_ALIGN_RIGHT)
     end
 end
 
