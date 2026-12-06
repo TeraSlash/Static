@@ -645,6 +645,10 @@ local function Open()
     function menu:Think()
         if self.closing then return end
 
+        -- clicking a panel raises it: keep the crosshair on top of everything, always
+        local crosshairLayer = self.layers and self.layers[2]
+        if IsValid(crosshairLayer) then crosshairLayer:MoveToFront() end
+
         -- esc menu, death or being knocked out closes it
         local p = LocalPlayer()
         local org = IsValid(p) and p.organism or nil
