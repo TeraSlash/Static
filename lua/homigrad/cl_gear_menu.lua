@@ -70,9 +70,11 @@ local function DrawChamfer(x, y, w, h, c, fill, line)
         surface.DrawPoly(rev) -- (both windings: a convex poly only shows with the right one)
     end
     if line then
+        -- (an outline on the very edge of a panel gets clipped: draw it one pixel inside, on pixel centres)
+        local lp = Chamfer(x + 0.5, y + 0.5, w - 1, h - 1, c)
         surface.SetDrawColor(line)
-        for i = 1, #pts do
-            local a, b = pts[i], pts[i % #pts + 1]
+        for i = 1, #lp do
+            local a, b = lp[i], lp[i % #lp + 1]
             surface.DrawLine(a.x, a.y, b.x, b.y)
         end
     end
@@ -410,7 +412,7 @@ local function Open()
     menu.dropCount = 10
 
     function menu:Paint(w, h)
-        if hg.DrawBlur then hg.DrawBlur(self, 2) end
+        -- (no blur here: it paints the whole rectangle, which put dark triangles into the cut corners)
         DrawChamfer(0, 0, w, h, S(22), col_frame, col_line_hi)
 
         Text("EQUIPMENT & AMMO", "ZC_Gear_Small", pad, S(24), col_dim)
@@ -617,12 +619,16 @@ hook.Add("radialOptions", "static-gear", function()
 
     if #GetEquipment() == 0 and #GetAmmo() == 0 then return end
 
+    -- (the fifth field is the icon: the old "Drop Equipment" one of the radial menu)
     hg.radialOptions[#hg.radialOptions + 1] = {
         function()
             RunConsoleCommand("hg_gearmenu")
             return 0
         end,
-        "Gear"
+        "Gear",
+        nil,
+        nil,
+        Material("radialmenu/droparmor.png", "smooth mips")
     }
 end)
 
