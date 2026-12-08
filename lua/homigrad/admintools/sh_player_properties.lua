@@ -557,14 +557,22 @@ properties.Add( "nuggify", {
 
 properties.Add( "heal_basic_wounds", {
 	MenuLabel = "Heal Basic Wounds",
-	Order = 6,
+	Order = 5.5, -- right under "Reset organism"
 	MenuIcon = "icon16/heart.png",
 
 	Filter = check,
 	Action = function( self, ent )
-		self:MsgStart()
-			net.WriteEntity( ent )
-		self:MsgEnd()
+		Derma_Query(
+			"Organism will be health of basic wounds.",
+			"Are you sure?",
+			"Yes",
+			function()
+				self:MsgStart()
+					net.WriteEntity( ent )
+				self:MsgEnd()
+			end,
+			"No"
+		)
 	end,
 	Receive = function( self, length, ply )
 		local ent = net.ReadEntity()
@@ -843,71 +851,30 @@ properties.Add( "respawn_ragply_in_rag", {
 --hg.Fake(owner, body)
 
 
--- ---------------------------------------------------------------------------------------------
--- "Tera's Stuff": every custom context-menu command lives in this one entry (a sub-menu), instead of
--- being spread over the main list.
---
--- A new custom command is added like any other property (properties.Add("my_thing", {...})) and then
--- gets one extra line:
---     hg.TerasStuff.Add("my_thing")
--- It is then hidden from the main list (client side only - the server keeps using its Receive / Filter)
--- and shows up inside "Tera's Stuff" instead.
--- ---------------------------------------------------------------------------------------------
-hg.TerasStuff = hg.TerasStuff or { names = {} }
+properties.Add( "ignite_player", {
+	MenuLabel = "Ignite",
+	Order = 20,
+	MenuIcon = "icon16/fire.png",
 
-function hg.TerasStuff.Add(name)
-	if not table.HasValue(hg.TerasStuff.names, name) then
-		table.insert(hg.TerasStuff.names, name)
+	Filter = check,
+	Action = function( self, ent )
+		self:MsgStart()
+			net.WriteEntity( ent )
+		self:MsgEnd()
+	end,
+	Receive = function( self, length, ply )
+		local ent = net.ReadEntity()
+
+		if ( !self:Filter( ent, ply ) ) then return end
+		ent = hg.RagdollOwner( ent ) or ent
+		if not IsValid( ent ) or not ent:IsPlayer() or not ent:Alive() then return end
+
+		ent:Ignite( 15 )
+		if IsValid( ent.FakeRagdoll ) then ent.FakeRagdoll:Ignite( 15 ) end
+
+		print(tostring(ply:Nick() or ply) .." set ".. tostring(ent:Nick() or ent) .." on fire")
 	end
-
-	if CLIENT then
-		local prop = properties.List and properties.List[name]
-		if prop and not prop.TerasHidden then
-			prop.TerasHidden = true
-			prop.TerasFilter = prop.Filter
-			prop.Filter = function() return false end
-		end
-	end
-end
-
-if CLIENT then
-	-- the entries that apply to this entity, best order first
-	local function Entries(ent, ply)
-		local list = {}
-		for _, name in ipairs(hg.TerasStuff.names) do
-			local prop = properties.List and properties.List[name]
-			if prop and prop.TerasFilter and prop:TerasFilter(ent, ply) then
-				list[#list + 1] = prop
-			end
-		end
-		table.sort(list, function(a, b) return (a.Order or 0) < (b.Order or 0) end)
-		return list
-	end
-
-	properties.Add("teras_stuff", {
-		MenuLabel = "Tera's Stuff",
-		Order = 17,
-		MenuIcon = "icon16/star.png",
-
-		Filter = function(self, ent, ply)
-			return #Entries(ent, ply) > 0
-		end,
-
-		MenuOpen = function(self, option, ent, tr)
-			local submenu = option:AddSubMenu()
-			for _, prop in ipairs(Entries(ent, LocalPlayer())) do
-				local opt = submenu:AddOption(prop.MenuLabel, function() prop:Action(ent, tr) end)
-				if prop.MenuIcon then opt:SetIcon(prop.MenuIcon) end
-			end
-		end,
-
-		Action = function() end
-	})
-end
-
-hg.TerasStuff.Add("nuggify")
-hg.TerasStuff.Add("heal_basic_wounds")
-hg.TerasStuff.Add("slit_throat")
+} )
 
 -- ---------------------------------------------------------------------------------------------
 -- Sounds: play one of the ambient body sounds (fart, stomach grumble, ...) on a player.
@@ -968,7 +935,8 @@ properties.Add( "body_sounds", {
 } )
 
 -- ---------------------------------------------------------------------------------------------
--- Torture: Break Limb / Make vomit / Lobotomize, plus a "Super Torture" sub-menu (Furrify).
+-- Torture: Break Limb / Make vomit / Lobotomize / Ignite, plus a "Tera's Stuff" sub-menu (Nuggify, Slit Throat,
+-- and any new custom command of yours) and a "Super Torture" sub-menu (Furrify).
 -- The original entries are hidden from the main list (client side only - the server keeps using their
 -- Receive / Filter) and are shown inside this sub-menu instead. To put another command in here, add it to
 -- the `items` table below (use { label = "...", icon = "...", items = {...} } for a nested sub-menu).
@@ -978,6 +946,9 @@ if CLIENT then
 		"break_limb",
 		"vomit",
 		"lobotomize",
+		"ignite_player",
+		-- Tera's Stuff: add any new custom command of yours to this list
+		{ label = "Tera's Stuff", icon = "icon16/star.png", items = { "nuggify", "slit_throat" } },
 		{ label = "Super Torture", icon = "icon16/bomb.png", items = { "furrify" } },
 	}
 
@@ -1000,15 +971,32 @@ if CLIENT then
 		end
 	end
 
+	-- the stock sandbox "Ignite" would show up a second time on a player's ragdoll; Torture > Ignite covers that
+	local function PatchStockIgnite()
+		local prop = properties.List and properties.List["ignite"]
+		if not prop then return false end -- not registered (yet)
+		if not prop.StaticPatched then
+			prop.StaticPatched = true
+			local oldFilter = prop.Filter
+			prop.Filter = function(self, ent, ply)
+				if IsValid(ent) and hg.RagdollOwner(ent) then return false end
+				if oldFilter then return oldFilter(self, ent, ply) end
+				return true
+			end
+		end
+		return true
+	end
+
 	local function HideAll()
-		local all = true
+		local all = PatchStockIgnite()
 		Walk(tortureItems, function(name) if not HideProp(name) then all = false end end)
 		return all
 	end
 
 	if not HideAll() then
+		local giveUp = RealTime() + 60 -- (the stock Ignite may not exist at all; don't look forever)
 		hook.Add("Think", "Static_TortureHideProps", function()
-			if HideAll() then hook.Remove("Think", "Static_TortureHideProps") end
+			if HideAll() or RealTime() > giveUp then hook.Remove("Think", "Static_TortureHideProps") end
 		end)
 	end
 
