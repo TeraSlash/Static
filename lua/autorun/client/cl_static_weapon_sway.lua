@@ -1,10 +1,13 @@
--- More weapon sway: while you hold a gun the GUN itself slowly drifts in your hands (breathing + a slow figure-8 +
--- a tiny tremor). Your camera is NOT moved by this; you just have to keep re-aiming the gun.
+-- More weapon sway: the GUN itself drifts in your hands (breathing + a slow figure-8 + a tiny tremor). Your camera is
+-- NOT moved by this; you just have to keep re-aiming the gun.
 --
 --   hg_sway_mul   1 = default amount, 2 = twice as much, 0 = off      (saved, client side)
 --
+-- Idle: almost nothing at the hip (so the arms don't look like they're twitching), a real drift while aiming down sights.
+-- After firing: the gun "pops" into a wobble that settles back down over a second or two (more shots in a row = more wobble).
+--
 -- It is steadier when: holding your breath, resting the gun on something, crouching, standing still.
--- It is worse when: running / moving, low stamina, injured arms, aiming down sights.
+-- It is worse when: running / moving, low stamina, injured arms.
 --
 -- The weapon base (SWEP:GetAdditionalValues) asks for the current offset through hg.StaticGunSway(wep).
 
@@ -12,13 +15,19 @@ hg = hg or {}
 
 local hg_sway_mul = CreateClientConVar("hg_sway_mul", "1", true, false, "Weapon sway amount (1 = default, 0 = off)", 0, 10)
 
-local AMP_HIP = 1.6    -- degrees the gun drifts at the hip
-local AMP_ADS = 0.9    -- degrees while aiming down sights (smaller number: the sights are already close to your eye)
+local AMP_HIP = 0.25   -- degrees of idle drift at the hip (very little)
+local AMP_ADS = 0.9    -- degrees of idle drift while aiming down sights
+local POP_HIP = 1.6    -- degrees of extra wobble right after a shot at the hip
+local POP_ADS = 0.8    -- ... and while aiming down sights
+local POP_MAX = 2.5    -- how many shots worth of wobble can stack up
+local POP_DECAY = 1.4  -- how fast the wobble settles (higher = settles faster)
 local POS_MUL = 0.35   -- how much the gun also slides sideways / up and down, in units per degree
 
 local TAU = math.pi * 2
-local amp = 0          -- smoothed amplitude (fades in / out so the sway never snaps)
+local amp = 0          -- smoothed idle amplitude (fades in / out so the sway never snaps)
+local pop = 0          -- wobble left over from recent shots
 local lastTime = 0
+local lastWep, lastShot
 
 -- the old version moved the camera from here; make sure no leftover copy of it keeps running after a Lua refresh
 hook.Remove("CreateMove", "Static_WeaponSway")
@@ -30,13 +39,19 @@ local function Wave(t)
     return pitch, yaw
 end
 
+local function PopWave(t)
+    -- quicker, bigger wobble than the idle drift; it is multiplied by `pop`, which fades out
+    return math.sin(t * TAU * 2.1) * 0.8 + math.sin(t * TAU * 3.4 + 0.9) * 0.4,
+           math.sin(t * TAU * 1.7 + 1.9) * 0.8 + math.sin(t * TAU * 2.9 + 0.3) * 0.4
+end
+
 local function Target(ply, wep)
     local mul = hg_sway_mul:GetFloat()
-    if mul <= 0 then return 0 end
-    if not IsValid(ply) or not ply:Alive() or IsValid(ply.FakeRagdoll) then return 0 end
+    if mul <= 0 then return 0, 0 end
+    if not IsValid(ply) or not ply:Alive() or IsValid(ply.FakeRagdoll) then return 0, 0 end
 
     local zoomed = isfunction(wep.IsZoom) and wep:IsZoom()
-    local target = (zoomed and AMP_ADS or AMP_HIP) * mul
+    local target = 1
 
     local org = ply.organism or {}
     -- steadier
@@ -48,7 +63,8 @@ local function Target(ply, wep)
     local stamina = istable(org.stamina) and tonumber(org.stamina[1]) or 180
     target = target * (1 + (1 - math.Clamp(stamina / 180, 0, 1)) * 1.2)
     target = target * (1 + math.Clamp((tonumber(org.larm) or 0) + (tonumber(org.rarm) or 0), 0, 2) * 0.5)
-    return target
+    -- returns (idle amplitude, amplitude of one shot's wobble)
+    return target * (zoomed and AMP_ADS or AMP_HIP) * mul, target * (zoomed and POP_ADS or POP_HIP) * mul
 end
 
 -- returns an angle offset (pitch, yaw, in degrees) and a position offset for the gun, or nothing when there is no sway
@@ -59,14 +75,30 @@ function hg.StaticGunSway(wep)
     if vgui.CursorVisible() then return end
 
     local now = RealTime()
+
+    -- a shot was fired: the wobble pops up (wep.lastShoot is set every time the gun fires)
+    if wep ~= lastWep then
+        lastWep, lastShot = wep, wep.lastShoot
+    elseif wep.lastShoot ~= lastShot then
+        lastShot = wep.lastShoot
+        pop = math.min(pop + 1, POP_MAX)
+    end
+
+    local idle, popAmp = 0, 0
     if now ~= lastTime then
         local dt = math.Clamp(now - lastTime, 0, 0.1)
         lastTime = now
-        amp = Lerp(math.Clamp(dt * 4, 0, 1), amp, Target(ply, wep))
+        idle, popAmp = Target(ply, wep)
+        amp = Lerp(math.Clamp(dt * 4, 0, 1), amp, idle)
+        pop = pop * math.exp(-POP_DECAY * dt)
+        wep.StaticPopAmp = popAmp
     end
-    if amp < 0.0001 then return end
+    popAmp = wep.StaticPopAmp or 0
+    if amp < 0.0001 and pop < 0.001 then return end
 
     local p, y = Wave(now)
-    p, y = p * amp, y * amp
+    local pp, py = PopWave(now)
+    p = p * amp + pp * pop * popAmp
+    y = y * amp + py * pop * popAmp
     return Angle(p, y, y * 0.25), Vector(0, y * POS_MUL, p * POS_MUL)
 end
