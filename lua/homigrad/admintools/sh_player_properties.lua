@@ -902,3 +902,61 @@ end
 hg.TerasStuff.Add("nuggify")
 hg.TerasStuff.Add("heal_basic_wounds")
 hg.TerasStuff.Add("slit_throat")
+
+-- ---------------------------------------------------------------------------------------------
+-- Sounds: play one of the ambient body sounds (fart, stomach grumble, ...) on a player.
+-- The events themselves live in organism/tier_1/modules/sv_random_event.lua.
+-- ---------------------------------------------------------------------------------------------
+local bodySounds = {
+	{ label = "Fart",             event = "Fart"   },
+	{ label = "Stomach grumble",  event = "Hungry" },
+	{ label = "Burp",             event = "Burp"   },
+	{ label = "Cough",            event = "Cough"  },
+	{ label = "Sneeze",           event = "Sneeze" },
+}
+
+properties.Add( "body_sounds", {
+	MenuLabel = "Sounds",
+	Order = 18,
+	MenuIcon = "icon16/sound.png",
+
+	Filter = check,
+	MenuOpen = function( self, option, ent, tr )
+		ent = hg.RagdollOwner(ent) or hg.GetCurrentCharacter(ent) or ent
+
+		local submenu = option:AddSubMenu()
+
+		for id, snd in ipairs(bodySounds) do
+			submenu:AddOption(snd.label, function() self:PlayBodySound(ent, id) end)
+		end
+
+		submenu:AddSpacer()
+		submenu:AddOption("Random", function() self:PlayBodySound(ent, 0) end)
+	end,
+
+	PlayBodySound = function( self, ent, id )
+		self:MsgStart()
+			net.WriteEntity( ent )
+			net.WriteUInt( id, 8 )
+		self:MsgEnd()
+	end,
+
+	Receive = function( self, length, ply )
+		local ent = net.ReadEntity()
+		local id = net.ReadUInt( 8 )
+
+		if not self:Filter(ent, ply) then return end
+		ent = hg.RagdollOwner(ent) or ent
+		if not IsValid(ent) or not ent:IsPlayer() then return end
+
+		local snd = bodySounds[id == 0 and math.random(#bodySounds) or id]
+		if not snd then return end
+
+		local module = hg.organism and hg.organism.module and hg.organism.module.random_events
+		if not module or not module.PlayBodySound then return end
+
+		if module.PlayBodySound(ent, snd.event) then
+			print(tostring(ply:Nick() or ply) .." played the '".. snd.label .."' sound on ".. tostring(ent:Nick() or ent) ..".")
+		end
+	end
+} )

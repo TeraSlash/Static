@@ -55,6 +55,16 @@ function module.TriggerRandomEvent(owner, eventName)
     end
 end
 
+-- Static: lets admins (context menu > Sounds) play any of the body sounds on a player on demand. Unlike
+-- TriggerRandomEvent this also works while the player is ragdolled / knocked out, as long as they are alive.
+function module.PlayBodySound(owner, eventName)
+    if not IsValid(owner) or not owner:IsPlayer() or not owner:Alive() then return false end
+    local fn = RandomEvents[eventName]
+    if not fn then return false end
+    fn(owner, owner.organism)
+    return true
+end
+
 module[2] = function(owner, org, timeValue)
     --print("huy")
     if org.timeToRandom < CurTime() and owner:IsPlayer() and owner:Alive() then
