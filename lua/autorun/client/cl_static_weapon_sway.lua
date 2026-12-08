@@ -4,7 +4,8 @@
 --   hg_sway_mul   1 = default amount, 2 = twice as much, 0 = off      (saved, client side)
 --
 -- Idle: almost nothing at the hip (so the arms don't look like they're twitching), a real drift while aiming down sights.
--- Hipfire also kicks less (hg_hip_recoil_mul, default 0.55).
+-- Hipfire also kicks less (hg_hip_recoil_mul, default 0.55) - except pistols, which keep their normal hipfire.
+-- Pistols only: aiming in keeps the wobble a bit longer.
 -- After firing: the gun "pops" into a wobble that settles back down over a second or two (more shots in a row = more wobble).
 --
 -- It is steadier when: holding your breath, resting the gun on something, crouching, standing still.
@@ -20,7 +21,15 @@ local hg_sway_mul = CreateClientConVar("hg_sway_mul", "1", true, false, "Weapon 
 
 -- how much of the gun's visual kick you get when NOT aiming down sights (1 = the old amount, 0.5 = half, 0 = none)
 local hg_hip_recoil = CreateClientConVar("hg_hip_recoil_mul", "0.55", true, false, "Visual gun kick while hipfiring (1 = default, lower = calmer)", 0, 2)
-function hg.StaticHipRecoilMul() return hg_hip_recoil:GetFloat() end
+local function IsPistol(wep)
+    return isfunction(wep.IsPistolHoldType) and wep:IsPistolHoldType() or false
+end
+
+-- pistols keep their normal hipfire kick (only rifles / SMGs etc. get the calmer one)
+function hg.StaticHipRecoilMul(wep)
+    if IsValid(wep) and IsPistol(wep) then return 1 end
+    return hg_hip_recoil:GetFloat()
+end
 
 -- small camera shake that goes with the wobble (the camera only shakes, your aim is not moved). 0 = off
 local hg_sway_shake = CreateClientConVar("hg_sway_shake", "1", true, false, "Camera shake after firing (1 = default, 0 = off)", 0, 5)
@@ -30,7 +39,9 @@ local nextShake = 0
 local AMP_HIP = 0.25   -- degrees of idle drift at the hip (very little)
 local AMP_ADS = 0.9    -- degrees of idle drift while aiming down sights
 local POP_HIP = 0.8    -- degrees of extra wobble right after a shot at the hip
+local POP_HIP_PISTOL = 1.6  -- pistols keep the bigger hip wobble
 local POP_ADS = 0.8    -- ... and while aiming down sights
+local POP_ADS_PISTOL_DECAY = 0.65  -- pistols only: the wobble lasts longer while aiming in (1 = same as everything else, lower = lasts longer)
 local POP_MAX = 2.5    -- how many shots worth of wobble can stack up
 local POP_DECAY = 3.5  -- how fast the wobble settles (higher = settles faster)
 local POS_MUL = 0.35   -- how much the gun also slides sideways / up and down, in units per degree
@@ -76,7 +87,7 @@ local function Target(ply, wep)
     target = target * (1 + (1 - math.Clamp(stamina / 180, 0, 1)) * 1.2)
     target = target * (1 + math.Clamp((tonumber(org.larm) or 0) + (tonumber(org.rarm) or 0), 0, 2) * 0.5)
     -- returns (idle amplitude, amplitude of one shot's wobble)
-    return target * (zoomed and AMP_ADS or AMP_HIP) * mul, target * (zoomed and POP_ADS or POP_HIP) * mul
+    return target * (zoomed and AMP_ADS or AMP_HIP) * mul, target * (zoomed and POP_ADS or (IsPistol(wep) and POP_HIP_PISTOL or POP_HIP)) * mul
 end
 
 -- returns an angle offset (pitch, yaw, in degrees) and a position offset for the gun, or nothing when there is no sway
@@ -117,7 +128,9 @@ function hg.StaticGunSway(wep)
         lastTime = now
         idle, popAmp = Target(ply, wep)
         amp = Lerp(math.Clamp(dt * 4, 0, 1), amp, idle)
-        pop = pop * math.exp(-POP_DECAY * dt)
+        local decay = POP_DECAY
+        if isfunction(wep.IsZoom) and wep:IsZoom() and IsPistol(wep) then decay = decay * POP_ADS_PISTOL_DECAY end
+        pop = pop * math.exp(-decay * dt)
         wep.StaticPopAmp = popAmp
     end
     popAmp = wep.StaticPopAmp or 0
