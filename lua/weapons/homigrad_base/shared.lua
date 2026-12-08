@@ -2064,6 +2064,15 @@ function SWEP:GetAdditionalValues()
 		self.AdditionalPos2[3] = self.AdditionalPos2[3] + ply.lean * 2
 	end
 
+	-- Static: gun sway (cl_static_weapon_sway.lua) moves the gun itself, not the camera
+	if CLIENT and hg.StaticGunSway and isfunction(self.PrimarySpread) then
+		local swayAng, swayPos = hg.StaticGunSway(self)
+		if swayAng then
+			self.AdditionalAng2:Add(swayAng)
+			self.AdditionalPos2:Add(swayPos)
+		end
+	end
+
 	self.AdditionalPos = Lerp(hg.lerpFrameTime(0.001,dtime) * self.Ergonomics * speed_add, self.AdditionalPos, self.AdditionalPosPreLerp)
 	self.AdditionalAng = Lerp(hg.lerpFrameTime(0.001,dtime) * self.Ergonomics * speed_add, self.AdditionalAng, self.AdditionalAngPreLerp + self.weaponAng)
 
