@@ -960,3 +960,103 @@ properties.Add( "body_sounds", {
 		end
 	end
 } )
+
+-- ---------------------------------------------------------------------------------------------
+-- Torture: Break Limb / Make vomit / Lobotomize, plus a "Super Torture" sub-menu (Furrify).
+-- The original entries are hidden from the main list (client side only - the server keeps using their
+-- Receive / Filter) and are shown inside this sub-menu instead. To put another command in here, add it to
+-- the `items` table below (use { label = "...", icon = "...", items = {...} } for a nested sub-menu).
+-- ---------------------------------------------------------------------------------------------
+if CLIENT then
+	local tortureItems = {
+		"break_limb",
+		"vomit",
+		"lobotomize",
+		{ label = "Super Torture", icon = "icon16/bomb.png", items = { "furrify" } },
+	}
+
+	-- hide the original entry from the main context menu; keep its real filter for the sub-menu
+	-- (some of them, like furrify, are registered by another file, so this retries until they exist)
+	local function HideProp(name)
+		local prop = properties.List and properties.List[name]
+		if not prop then return false end
+		if not prop.TortureHidden then
+			prop.TortureHidden = true
+			prop.TortureFilter = prop.Filter
+			prop.Filter = function() return false end
+		end
+		return true
+	end
+
+	local function Walk(items, fn)
+		for _, item in ipairs(items) do
+			if istable(item) then Walk(item.items, fn) else fn(item) end
+		end
+	end
+
+	local function HideAll()
+		local all = true
+		Walk(tortureItems, function(name) if not HideProp(name) then all = false end end)
+		return all
+	end
+
+	if not HideAll() then
+		hook.Add("Think", "Static_TortureHideProps", function()
+			if HideAll() then hook.Remove("Think", "Static_TortureHideProps") end
+		end)
+	end
+
+	local function Applies(name, ent)
+		local prop = properties.List and properties.List[name]
+		return prop and prop.TortureFilter and prop:TortureFilter(ent, LocalPlayer())
+	end
+
+	local function HasAny(items, ent)
+		for _, item in ipairs(items) do
+			if istable(item) then
+				if HasAny(item.items, ent) then return true end
+			elseif Applies(item, ent) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function Fill(menu, items, ent, tr)
+		for _, item in ipairs(items) do
+			if istable(item) then
+				if HasAny(item.items, ent) then
+					local submenu, opt = menu:AddSubMenu(item.label)
+					if item.icon and IsValid(opt) then opt:SetIcon(item.icon) end
+					Fill(submenu, item.items, ent, tr)
+				end
+			elseif Applies(item, ent) then
+				local prop = properties.List[item]
+				local opt
+				if prop.MenuOpen then
+					opt = menu:AddOption(prop.MenuLabel)
+					prop:MenuOpen(opt, ent, tr)
+				else
+					opt = menu:AddOption(prop.MenuLabel, function() prop:Action(ent, tr) end)
+				end
+				if prop.MenuIcon and IsValid(opt) then opt:SetIcon(prop.MenuIcon) end
+			end
+		end
+	end
+
+	properties.Add("torture", {
+		MenuLabel = "Torture",
+		Order = 19,
+		MenuIcon = "icon16/lightning.png",
+
+		Filter = function(self, ent, ply)
+			return HasAny(tortureItems, ent)
+		end,
+
+		MenuOpen = function(self, option, ent, tr)
+			Fill(option:AddSubMenu(), tortureItems, ent, tr)
+		end,
+
+		Action = function() end
+	})
+end
