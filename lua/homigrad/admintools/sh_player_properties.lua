@@ -563,7 +563,7 @@ properties.Add( "heal_basic_wounds", {
 	Filter = check,
 	Action = function( self, ent )
 		Derma_Query(
-			"Organism will be health of basic wounds.",
+			"Organism will be healed of basic wounds.",
 			"Are you sure?",
 			"Yes",
 			function()
