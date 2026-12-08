@@ -10,6 +10,8 @@
 -- It is steadier when: holding your breath, resting the gun on something, crouching, standing still.
 -- It is worse when: running / moving, low stamina, injured arms.
 --
+-- Each shot also gives the camera a small shake (hg_sway_shake, 0 = off).
+--
 -- The weapon base (SWEP:GetAdditionalValues) asks for the current offset through hg.StaticGunSway(wep).
 
 hg = hg or {}
@@ -20,12 +22,17 @@ local hg_sway_mul = CreateClientConVar("hg_sway_mul", "1", true, false, "Weapon 
 local hg_hip_recoil = CreateClientConVar("hg_hip_recoil_mul", "0.55", true, false, "Visual gun kick while hipfiring (1 = default, lower = calmer)", 0, 2)
 function hg.StaticHipRecoilMul() return hg_hip_recoil:GetFloat() end
 
+-- small camera shake that goes with the wobble (the camera only shakes, your aim is not moved). 0 = off
+local hg_sway_shake = CreateClientConVar("hg_sway_shake", "1", true, false, "Camera shake after firing (1 = default, 0 = off)", 0, 5)
+local SHAKE_SHOT = 0.35   -- camera kick per shot
+local nextShake = 0
+
 local AMP_HIP = 0.25   -- degrees of idle drift at the hip (very little)
 local AMP_ADS = 0.9    -- degrees of idle drift while aiming down sights
 local POP_HIP = 0.8    -- degrees of extra wobble right after a shot at the hip
 local POP_ADS = 0.8    -- ... and while aiming down sights
 local POP_MAX = 2.5    -- how many shots worth of wobble can stack up
-local POP_DECAY = 1.4  -- how fast the wobble settles (higher = settles faster)
+local POP_DECAY = 3.5  -- how fast the wobble settles (higher = settles faster)
 local POS_MUL = 0.35   -- how much the gun also slides sideways / up and down, in units per degree
 
 local TAU = math.pi * 2
@@ -87,6 +94,21 @@ function hg.StaticGunSway(wep)
     elseif wep.lastShoot ~= lastShot then
         lastShot = wep.lastShoot
         pop = math.min(pop + 1, POP_MAX)
+
+        local shake = hg_sway_shake:GetFloat() * hg_sway_mul:GetFloat()
+        if shake > 0 and isfunction(ViewPunch2) then
+            local k = SHAKE_SHOT * shake * ((isfunction(wep.IsZoom) and wep:IsZoom()) and 0.6 or 1)
+            ViewPunch2(Angle(math.Rand(-1, 1) * k, math.Rand(-1, 1) * k, math.Rand(-1, 1) * k * 1.5))
+        end
+    end
+
+    -- while the wobble lasts the camera trembles a little too (about 20 times a second, fading with the wobble)
+    if pop > 0.15 and now >= nextShake and isfunction(ViewPunch2) then
+        nextShake = now + 0.05
+        local k = pop * 0.1 * hg_sway_shake:GetFloat() * hg_sway_mul:GetFloat()
+        if k > 0 then
+            ViewPunch2(Angle(math.Rand(-1, 1) * k, math.Rand(-1, 1) * k, math.Rand(-1, 1) * k * 1.5))
+        end
     end
 
     local idle, popAmp = 0, 0
