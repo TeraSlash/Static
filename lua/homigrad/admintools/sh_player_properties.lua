@@ -451,10 +451,16 @@ properties.Add( "break_limb", {
 			hg.organism.input_list.llegup(ent.organism, 0, 1, dmgInfo)
 		elseif limb == 4 then
 			hg.organism.input_list.rlegup(ent.organism, 0, 1, dmgInfo)
-		elseif limb == 5 then
-			hg.organism.input_list.spine1(ent.organism, 0, 1, dmgInfo)
-		elseif limb == 6 then
-			hg.organism.input_list.spine2(ent.organism, 0, 1, dmgInfo)
+		elseif limb == 5 or limb == 6 then
+			-- spine 1 / spine 2 only count as broken once the damage reaches 1 (fake_spine1/2); a damage of 1 here
+			-- only did ~0.7 of that, so they were left "almost broken" (disorientation only). Use enough damage to
+			-- really break them, then make sure of it.
+			local name = limb == 5 and "spine1" or "spine2"
+			local org = ent.organism
+			if org[name] < hg.organism["fake_" .. name] then
+				hg.organism.input_list[name](org, 0, 10, dmgInfo)
+				org[name] = math.max(org[name], hg.organism["fake_" .. name])
+			end
 		elseif limb == 7 then
 			hg.organism.input_list.spine3(ent.organism, 0, 1, dmgInfo)
 		end
