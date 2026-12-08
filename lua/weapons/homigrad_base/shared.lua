@@ -2008,6 +2008,8 @@ function SWEP:GetAdditionalValues()
 	
 	if not suiciding and !self.norecoil then
 		local weaponRecoilMul = self.WeaponRecoilMul or 1
+		-- Static: softer visual kick when not aiming down sights (hg_hip_recoil_mul, see cl_static_weapon_sway.lua)
+		if CLIENT and hg.StaticHipRecoilMul and not self:IsZoom() then weaponRecoilMul = weaponRecoilMul * hg.StaticHipRecoilMul() end
 		local mulhuy = (self:IsPistolHoldType() or self.PistolKinda) and 2 or (((ply.posture == 1 and not self:IsZoom()) or ply.posture == 7 or ply.posture == 8) and 2 or 0.75)
 		local animpos = self:GetAnimShoot2(0.09 * mulhuy / host_timescale(), true)
 		local shit = 0.2 * mulhuy / host_timescale()

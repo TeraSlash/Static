@@ -4,6 +4,7 @@
 --   hg_sway_mul   1 = default amount, 2 = twice as much, 0 = off      (saved, client side)
 --
 -- Idle: almost nothing at the hip (so the arms don't look like they're twitching), a real drift while aiming down sights.
+-- Hipfire also kicks less (hg_hip_recoil_mul, default 0.55).
 -- After firing: the gun "pops" into a wobble that settles back down over a second or two (more shots in a row = more wobble).
 --
 -- It is steadier when: holding your breath, resting the gun on something, crouching, standing still.
@@ -15,9 +16,13 @@ hg = hg or {}
 
 local hg_sway_mul = CreateClientConVar("hg_sway_mul", "1", true, false, "Weapon sway amount (1 = default, 0 = off)", 0, 10)
 
+-- how much of the gun's visual kick you get when NOT aiming down sights (1 = the old amount, 0.5 = half, 0 = none)
+local hg_hip_recoil = CreateClientConVar("hg_hip_recoil_mul", "0.55", true, false, "Visual gun kick while hipfiring (1 = default, lower = calmer)", 0, 2)
+function hg.StaticHipRecoilMul() return hg_hip_recoil:GetFloat() end
+
 local AMP_HIP = 0.25   -- degrees of idle drift at the hip (very little)
 local AMP_ADS = 0.9    -- degrees of idle drift while aiming down sights
-local POP_HIP = 1.6    -- degrees of extra wobble right after a shot at the hip
+local POP_HIP = 0.8    -- degrees of extra wobble right after a shot at the hip
 local POP_ADS = 0.8    -- ... and while aiming down sights
 local POP_MAX = 2.5    -- how many shots worth of wobble can stack up
 local POP_DECAY = 1.4  -- how fast the wobble settles (higher = settles faster)
