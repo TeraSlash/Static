@@ -224,6 +224,8 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 	--	model:SetFlexWeight(model:GetFlexIDByName(ThatPlyIsFemale(ply) and "F" or "M"),1)
 	--end
 	model:SetSkin( isfunction(accessData["skin"]) and accessData["skin"](ent) or accessData["skin"] )
+	local pickedSkin = accessData.skinpick and hg.GetAccessorySkin and hg.GetAccessorySkin(accessories, ply, ent)
+	if pickedSkin and model:GetSkin() ~= pickedSkin then model:SetSkin(pickedSkin) end
 	if hg.ApplyAccessoryBodygroups then hg.ApplyAccessoryBodygroups(model, accessories, ply, ent) end
 	-- scale is read every frame so the hg_acc_* placement commands show their result straight away
 	local placeScale = (accessData[fem and "fempos" or "malepos"] or {})[3] or 1

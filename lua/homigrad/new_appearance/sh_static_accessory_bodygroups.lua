@@ -8,6 +8,13 @@ hg = hg or {}
 local PREFIX = "acc|"
 
 local TUNE_PREFIX = "accpos|"
+local SKIN_PREFIX = "accskin|"
+
+-- skin picked for an accessory in the Bodygroups popup (only offered for accessories with skinpick = true and more than one skin):
+-- "accskin|<accessory>" = "<skin number>"
+function hg.AccessorySkinKey(accessory)
+	return SKIN_PREFIX .. tostring(accessory)
+end
 
 function hg.AccessoryBodygroupKey(accessory, bodygroup)
 	return PREFIX .. tostring(accessory) .. "|" .. tostring(bodygroup)
@@ -56,9 +63,11 @@ if SERVER then
 			if count >= 32 then break end
 			if isstring(key) and isstring(value) and #key <= 128 and #value <= 64 then
 				local isTune = string.sub(key, 1, #TUNE_PREFIX) == TUNE_PREFIX
-				if isTune or string.sub(key, 1, #PREFIX) == PREFIX then
+				local isSkin = string.sub(key, 1, #SKIN_PREFIX) == SKIN_PREFIX
+				if isTune or isSkin or string.sub(key, 1, #PREFIX) == PREFIX then
 					local accessory = string.Split(key, "|")[2]
-					if accessory and worn[accessory] and (not isTune or hg.ParseAccessoryTune(value)) then
+					local valid = (not isTune or hg.ParseAccessoryTune(value)) and (not isSkin or string.match(value, "^%d%d?%d?$"))
+					if accessory and worn[accessory] and valid then
 						out[key] = value
 						count = count + 1
 					end
@@ -70,19 +79,18 @@ if SERVER then
 end
 
 if CLIENT then
-	local cache = {}
+	local cache, skinCache = {}, {}
 
-	-- the bodygroups of an accessory model that offer a choice: { {name = , options = {}, idx = {}} ... }
-	-- (empty table for every accessory without any - nothing is shown for those)
-	function hg.GetAccessoryBodygroups(accessory)
-		if cache[accessory] then return cache[accessory] end
+	local function Probe(accessory)
+		if cache[accessory] then return end
 
 		local data = hg.Accessories and hg.Accessories[accessory]
-		local groups = {}
+		local groups, skins = {}, 1
 		if data and data.model then
 			local probe = ClientsideModel(data.model, RENDERGROUP_OTHER)
 			if IsValid(probe) then
 				probe:SetNoDraw(true)
+				skins = probe:SkinCount() or 1
 				for _, bg in ipairs(probe:GetBodyGroups()) do
 					local group = {name = bg.name, options = {}, idx = {}}
 					for i = 0, #bg.submodels do
@@ -99,7 +107,20 @@ if CLIENT then
 		end
 
 		cache[accessory] = groups
-		return groups
+		skinCache[accessory] = skins
+	end
+
+	-- the bodygroups of an accessory model that offer a choice: { {name = , options = {}, idx = {}} ... }
+	-- (empty table for every accessory without any - nothing is shown for those)
+	function hg.GetAccessoryBodygroups(accessory)
+		Probe(accessory)
+		return cache[accessory]
+	end
+
+	-- how many skins the accessory's model has
+	function hg.GetAccessorySkinCount(accessory)
+		Probe(accessory)
+		return skinCache[accessory] or 1
 	end
 
 	-- puts the chosen bodygroups on an accessory model. owner: the player (or preview model) the accessory hangs on;
@@ -119,6 +140,13 @@ if CLIENT then
 		local map = GetMap(owner, ent)
 		if not map then return nil end
 		return hg.ParseAccessoryTune(map[hg.AccessoryTuneKey(accessory)])
+	end
+
+	-- the skin picked in the menu (a number) or nil
+	function hg.GetAccessorySkin(accessory, owner, ent)
+		local map = GetMap(owner, ent)
+		local value = map and map[hg.AccessorySkinKey(accessory)]
+		return isstring(value) and tonumber(value) or nil
 	end
 
 	function hg.ApplyAccessoryBodygroups(model, accessory, owner, ent)

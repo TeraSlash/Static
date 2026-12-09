@@ -1800,6 +1800,23 @@ local function BuildAppearancePage(page, menu)
                             accessory = true,
                         }
                     end
+                    -- skins: only for accessories that ask for it (skinpick) and whose model really has more than one
+                    local skins = hg.Accessories[accessory].skinpick and hg.GetAccessorySkinCount and hg.GetAccessorySkinCount(accessory) or 1
+                    if skins > 1 then
+                        local options, labels = {}, {}
+                        for i = 0, math.min(skins, 64) - 1 do
+                            options[#options + 1] = tostring(i)
+                            labels[#labels + 1] = "Skin " .. (i + 1)
+                        end
+                        accessoryRows[#accessoryRows + 1] = {
+                            bg = hg.AccessorySkinKey(accessory),
+                            name = string.NiceName(hg.Accessories[accessory].name or accessory) .. " - Skin",
+                            options = options,
+                            labels = labels,
+                            idx = {},
+                            accessory = true,
+                        }
+                    end
                 end
             end
         end
@@ -1890,7 +1907,7 @@ local function BuildAppearancePage(page, menu)
                     return
                 end
                 local i = current()
-                K.Text(K.Fit(group.options[i], "ZC_K_Small", U(130)), "ZC_K_Small", w - U(158), h / 2, c.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                K.Text(K.Fit(group.labels and group.labels[i] or group.options[i], "ZC_K_Small", U(130)), "ZC_K_Small", w - U(158), h / 2, c.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
                 -- the counter turns red when the preview is not showing what is picked (something reset it)
                 local pe = IsValid(menu.previewModel) and menu.previewModel:GetEntity() or nil
                 local chosen = ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups[group.bg]

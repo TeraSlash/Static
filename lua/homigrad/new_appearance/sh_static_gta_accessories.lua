@@ -18,6 +18,7 @@ add("gta airglasses", {
     malepos = {Vector(0.7,-0.2,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,-0.2,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Air Glasses"
@@ -29,6 +30,7 @@ add("gta aviators", {
     malepos = {Vector(0.5,-0.5,0), Angle(0,-80,-90), 1.05},
     fempos = {Vector(0.05,-0.5,0), Angle(0,-85,-90), 1},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Aviators"
@@ -40,6 +42,7 @@ add("gta biggiglasses", {
     malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Big Glasses"
@@ -51,6 +54,7 @@ add("gta eyeglasses_03", {
     malepos = {Vector(0.7,-0.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,-0.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Eyeglasses 03"
@@ -62,6 +66,7 @@ add("gta eyeglasses_05", {
     malepos = {Vector(0.7,-0.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,-0.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Eyeglasses 05"
@@ -73,6 +78,7 @@ add("gta quadglasses", {
     malepos = {Vector(0.7,-0.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,-0.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Quad Glasses"
@@ -84,6 +90,7 @@ add("gta shotgalsses", {
     malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Shot Glasses"
@@ -95,6 +102,7 @@ add("gta biker_glasses", {
     malepos = {Vector(0.7,-0.5,0), Angle(0,105,90), 1},
     fempos = {Vector(0.25,-0.5,0), Angle(0,100,90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Biker Glasses"
@@ -106,6 +114,7 @@ add("gta business_nerd_glasses_01", {
     malepos = {Vector(0.75,-0.7,0), Angle(0,100,-90), 1},
     fempos = {Vector(0.07,-0.7,0), Angle(0,95,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Business Nerd Glasses"
@@ -117,6 +126,7 @@ add("gta exclusive_glasses", {
     malepos = {Vector(0.85,-0.5,0), Angle(0,100,-90), 1},
     fempos = {Vector(0.17,-0.5,0), Angle(0,95,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Exclusive Glasses"
@@ -128,6 +138,7 @@ add("gta hat01", {
     malepos = {Vector(0.7,-0.3,0), Angle(0,100,90), 1},
     fempos = {Vector(0.25,-0.3,0), Angle(0,95,90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Hat 01"
@@ -139,6 +150,7 @@ add("gta hat02", {
     malepos = {Vector(0.7,-0.3,0), Angle(0,100,90), 1},
     fempos = {Vector(0.25,-0.3,0), Angle(0,95,90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Hat 02"
@@ -150,6 +162,7 @@ add("gta panama.001", {
     malepos = {Vector(0.7,-0.4,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,-0.4,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Panama Hat"
@@ -161,6 +174,7 @@ add("gta snowbeanie", {
     malepos = {Vector(0.7,-0.7,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,-0.7,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Snow Beanie"
@@ -172,6 +186,7 @@ add("gta vietnam_helmet", {
     malepos = {Vector(0.7,-0.3,0), Angle(0,100,90), 1},
     fempos = {Vector(0.25,-0.3,0), Angle(0,95,90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Vietnam Helmet"
@@ -183,6 +198,7 @@ add("gta bicycle_armor", {
     malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Bicycle Helmet"
@@ -194,6 +210,7 @@ add("gta bikergtaband", {
     malepos = {Vector(0.8,-0.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(0.35,-0.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Biker Headband"
@@ -205,6 +222,7 @@ add("gta focusshat", {
     malepos = {Vector(0.7,-0.8,0), Angle(0,-75,-90), 0.97},
     fempos = {Vector(0.25,-0.8,0), Angle(0,-80,-90), 0.92},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Focus Hat"
@@ -216,6 +234,7 @@ add("gta depoliceman", {
     malepos = {Vector(0.7,-1,0), Angle(0,-80,-90), 0.9},
     fempos = {Vector(0.25,-1,0), Angle(0,-85,-90), 0.85},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Police Hat"
@@ -227,6 +246,7 @@ add("gta arab", {
     malepos = {Vector(-11.3,-3.5,1), Angle(0,-80,-90), 1},
     fempos = {Vector(-11.75,-3.5,1), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Arab Scarf"
@@ -238,6 +258,7 @@ add("gta gingerbrad", {
     malepos = {Vector(-4.3,-1.4,0), Angle(0,-80,-87), 1},
     fempos = {Vector(-4.75,-1.4,0), Angle(0,-85,-87), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Gingerbread Head"
@@ -249,6 +270,7 @@ add("gta cluckinballs", {
     malepos = {Vector(-3.8,-1,0), Angle(0,-80,-90), 1},
     fempos = {Vector(-4.25,-1,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Cluckin Bell Head"
@@ -260,6 +282,7 @@ add("gta anima", {
     malepos = {Vector(-26.9,-5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(-25.97,-5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Anima Mask"
@@ -271,6 +294,7 @@ add("gta animm", {
     malepos = {Vector(-26.9,-5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(-25.97,-5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Animm Mask"
@@ -282,6 +306,7 @@ add("gta balaclava_hood", {
     malepos = {Vector(-26.9,-5.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(-25.97,-5.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Balaclava Hood"
@@ -293,6 +318,7 @@ add("gta bandana01", {
     malepos = {Vector(-28.3,-6.7,0), Angle(0,-79,-90), 1.05},
     fempos = {Vector(-27.37,-6.7,0), Angle(0,-84,-90), 1},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Bandana"
@@ -304,6 +330,7 @@ add("gta bignessmask", {
     malepos = {Vector(-27.4,-5.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(-26.47,-5.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Bigness Mask"
@@ -315,6 +342,7 @@ add("gta gaiter", {
     malepos = {Vector(-26.5,-7.3,0), Angle(0,-77,-90), 1},
     fempos = {Vector(-25.57,-7.3,0), Angle(0,-82,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Gaiter"
@@ -326,6 +354,7 @@ add("gta gasmask", {
     malepos = {Vector(-25.9,-5.5,0), Angle(0,-80,-90), 0.98},
     fempos = {Vector(-24.97,-5.5,0), Angle(0,-85,-90), 0.93},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Gas Mask"
@@ -337,6 +366,7 @@ add("gta hallowen", {
     malepos = {Vector(-26.9,-5.5,0), Angle(0,-80,-90), 1},
     fempos = {Vector(-25.97,-5.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Halloween Mask"
@@ -348,6 +378,7 @@ add("gta killer228", {
     malepos = {Vector(-27.5,-6,0.2), Angle(0,-79,-90), 1},
     fempos = {Vector(-26.57,-6,0.2), Angle(0,-84,-90), 0.95},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Killer Mask"
@@ -359,6 +390,7 @@ add("gta killer228debil", {
     malepos = {Vector(-27.9,-5.5,0), Angle(0,-80,-90), 1.02},
     fempos = {Vector(-26.97,-5.5,0), Angle(0,-85,-90), 0.97},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Killer Mask Debil"
@@ -370,6 +402,7 @@ add("gta smailface", {
     malepos = {Vector(-25.8,-5.2,0), Angle(0,-80,-90), 0.95},
     fempos = {Vector(-24.87,-5.2,0), Angle(0,-85,-90), 0.9},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "face",
     name = "GTA Smiley Face Mask"
@@ -381,6 +414,7 @@ add("gta beanie", {
     malepos = {Vector(0.8,-3.5,0), Angle(0,-55,0), 1.05},
     fempos = {Vector(0.54,-3.5,0), Angle(0,-60,0), 1},
     skin = 0,
+    skinpick = true,
     norender = true,
     placement = "head",
     name = "GTA Beanie"
@@ -392,6 +426,7 @@ add("gta lightvest", {
     malepos = {Vector(-13.3,0,0), Angle(0,90,90), 0.85},
     fempos = {Vector(-12.3,0,0), Angle(0,90,90), 0.75},
     skin = 0,
+    skinpick = true,
     norender = false,
     placement = "torso",
     name = "GTA Light Vest"
@@ -403,6 +438,7 @@ add("gta wristwatches01", {
     malepos = {Vector(4.5,0,0), Angle(-85,-180,-5), 1},
     fempos = {Vector(4.5,0,0), Angle(-85,-180,-5), 0.9},
     skin = 0,
+    skinpick = true,
     norender = false,
     placement = "spine",
     name = "GTA Wrist Watch"
@@ -415,6 +451,7 @@ add("gta robberybag", {
     malepos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     fempos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     skin = 0,
+    skinpick = true,
     norender = false,
     bonemerge = true,
     placement = "spine",
@@ -427,6 +464,7 @@ add("gta robberybag empty", {
     malepos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     fempos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     skin = 0,
+    skinpick = true,
     norender = false,
     bonemerge = true,
     placement = "spine",
@@ -439,6 +477,7 @@ add("gta sportbag3", {
     malepos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     fempos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     skin = 0,
+    skinpick = true,
     norender = false,
     bonemerge = true,
     placement = "spine",
@@ -451,6 +490,7 @@ add("gta sportbag3 empty", {
     malepos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     fempos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     skin = 0,
+    skinpick = true,
     norender = false,
     bonemerge = true,
     placement = "spine",
@@ -463,6 +503,7 @@ add("gta sportbag4", {
     malepos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     fempos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     skin = 0,
+    skinpick = true,
     norender = false,
     bonemerge = true,
     placement = "spine",
@@ -475,6 +516,7 @@ add("gta sportbag4 empty", {
     malepos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     fempos = {Vector(0, 0, 0), Angle(0, 0, 0), 1},
     skin = 0,
+    skinpick = true,
     norender = false,
     bonemerge = true,
     placement = "spine",
