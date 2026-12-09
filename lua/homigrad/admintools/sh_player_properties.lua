@@ -876,6 +876,39 @@ properties.Add( "ignite_player", {
 	end
 } )
 
+-- Remove left / right eye (the eye is popped out and that side goes blind; see organism/sv_eyegore.lua)
+for _, eye in ipairs({
+	{ name = "remove_eye_left",  label = "Remove Left Eye",  side = "l", word = "left"  },
+	{ name = "remove_eye_right", label = "Remove Right Eye", side = "r", word = "right" },
+}) do
+	properties.Add( eye.name, {
+		MenuLabel = eye.label,
+		Order = 21,
+		MenuIcon = "icon16/eye.png",
+
+		Filter = check,
+		Action = function( self, ent )
+			self:MsgStart()
+				net.WriteEntity( ent )
+			self:MsgEnd()
+		end,
+		Receive = function( self, length, ply )
+			local ent = net.ReadEntity()
+
+			if ( !self:Filter( ent, ply ) ) then return end
+			ent = hg.RagdollOwner( ent ) or ent
+			if not IsValid( ent ) or not ent:IsPlayer() then return end
+
+			if not hg.RemoveEye or not hg.RemoveEye( ent, eye.side ) then
+				ply:ChatPrint( "Could not remove the " .. eye.word .. " eye of " .. ent:Nick() .. " (dead, or already gone)." )
+				return
+			end
+
+			print(tostring(ply:Nick() or ply) .." removed the ".. eye.word .." eye of ".. tostring(ent:Nick() or ent))
+		end
+	} )
+end
+
 -- ---------------------------------------------------------------------------------------------
 -- Sounds: play one of the ambient body sounds (fart, stomach grumble, ...) on a player.
 -- The events themselves live in organism/tier_1/modules/sv_random_event.lua.
@@ -948,7 +981,7 @@ if CLIENT then
 		"lobotomize",
 		"ignite_player",
 		-- Tera's Stuff: add any new custom command of yours to this list
-		{ label = "Tera's Stuff", icon = "icon16/star.png", items = { "nuggify", "slit_throat" } },
+		{ label = "Tera's Stuff", icon = "icon16/star.png", items = { "nuggify", "slit_throat", "remove_eye_left", "remove_eye_right" } },
 		{ label = "Super Torture", icon = "icon16/bomb.png", items = { "furrify" } },
 	}
 

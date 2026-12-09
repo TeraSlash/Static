@@ -49,3 +49,32 @@ hook.Add("Org Clear", "hg_eye_gore", function(org)
 	org.eyeHangR = nil
 	org.eyeGoreSkull = nil
 end)
+
+-- Static: takes an eye out completely (context menu > Torture > Tera's Stuff). The eye is destroyed (that side is
+-- blind) and popped out of the socket, with the usual pop effect. Returns false if the eye is already gone.
+function hg.RemoveEye(ply, side)
+	if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return false end
+	local org = ply.organism
+	if not org then return false end
+
+	local eyeKey = side == "l" and "eyeL" or "eyeR"
+	local poppedKey = side == "l" and "eyePoppedL" or "eyePoppedR"
+	local hangKey = side == "l" and "eyeHangL" or "eyeHangR"
+	if org[poppedKey] then return false end
+
+	local ent = charEnt(org)
+	if not IsValid(ent) then return false end
+
+	org[eyeKey] = 1
+	org[hangKey] = nil
+	org[poppedKey] = true
+
+	net.Start("hg_eye_gore_pop")
+	net.WriteEntity(ent)
+	net.WriteString(side)
+	net.Broadcast()
+
+	org.painadd = (org.painadd or 0) + 30
+	if hg.QueuePainScream then hg.QueuePainScream(ply, 1.2) end
+	return true
+end
