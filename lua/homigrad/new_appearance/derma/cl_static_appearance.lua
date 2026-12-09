@@ -1463,9 +1463,6 @@ local function BuildAppearancePage(page, menu)
         {key = "jacket", label = "Jacket", view = "full", items = function() return ItemsClothes("main") end},
         {key = "pants", label = "Pants", view = "full", items = function() return ItemsClothes("pants") end},
         {key = "boots", label = "Boots", view = "full", items = function() return ItemsClothes("boots") end},
-        {key = "gloves", label = "Gloves", view = "full",
-            subs = function() return {"Default", "CS:GO"} end,
-            items = function(sub) return ItemsGloves(sub) end},
         {key = "hat", label = "Hat", view = "full", slots = 2,
             subs = function() return {"Hat 1", "Hat 2"} end,
             items = function(sub) return ItemsAccessory(sub == 2 and 4 or 1, HAT, "Hat") end},
@@ -1476,6 +1473,9 @@ local function BuildAppearancePage(page, menu)
         {key = "body", label = "Body", view = "full", slots = 2,
             subs = function() return {"Body 1", "Body 2"} end,
             items = function(sub) return ItemsAccessory(sub == 2 and 6 or 3, BODY, "Body") end},
+        {key = "gloves", label = "Gloves", view = "full",
+            subs = function() return {"Default", "CS:GO"} end,
+            items = function(sub) return ItemsGloves(sub) end},
     }
 
     local function TabByKey(key)

@@ -15,8 +15,8 @@ end
 add("gta airglasses", {
     model = "models/airglasses/airglasses.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.2,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(0.25,-0.2,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
@@ -70,8 +70,8 @@ add("gta eyeglasses_05", {
 add("gta quadglasses", {
     model = "models/quadglasses/quadglasses.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.5,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(0.25,-0.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
@@ -103,8 +103,8 @@ add("gta biker_glasses", {
 add("gta business_nerd_glasses_01", {
     model = "models/business_nerd_glasses_01/business_nerd_glasses_01.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.85,-0.5,0), Angle(0,100,-90), 1},
-    fempos = {Vector(0.17,-0.5,0), Angle(0,95,-90), 0.95},
+    malepos = {Vector(1.35,-0.5,0), Angle(0,100,-90), 1},
+    fempos = {Vector(0.67,-0.5,0), Angle(0,95,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
@@ -125,8 +125,8 @@ add("gta exclusive_glasses", {
 add("gta hat01", {
     model = "models/hat01/hat01.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.3,0), Angle(0,100,90), 1},
+    fempos = {Vector(0.25,-0.3,0), Angle(0,95,90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -136,8 +136,8 @@ add("gta hat01", {
 add("gta hat02", {
     model = "models/hat02/hat02.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.3,0), Angle(0,100,90), 1},
+    fempos = {Vector(0.25,-0.3,0), Angle(0,95,90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -147,8 +147,8 @@ add("gta hat02", {
 add("gta panama.001", {
     model = "models/panama.001/panama.001.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.4,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(0.25,-0.4,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -158,8 +158,8 @@ add("gta panama.001", {
 add("gta snowbeanie", {
     model = "models/snowbeanie/snowbeanie.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.7,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(0.25,-0.7,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -169,8 +169,8 @@ add("gta snowbeanie", {
 add("gta vietnam_helmet", {
     model = "models/vietnam_helmet/vietnam_helmet.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.3,0), Angle(0,100,90), 1},
+    fempos = {Vector(0.25,-0.3,0), Angle(0,95,90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -191,30 +191,19 @@ add("gta bicycle_armor", {
 add("gta bikergtaband", {
     model = "models/bikergtaband/bikergtaband.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(1.2,0.2,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(0.75,0.2,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
     name = "GTA Biker Headband"
 })
 
-add("gta bucket", {
-    model = "models/bucket/bucket.mdl",
-    bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
-    skin = 0,
-    norender = true,
-    placement = "head",
-    name = "GTA Bucket Hat"
-})
-
 add("gta focusshat", {
     model = "models/focusshat/focusshat.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-0.8,0), Angle(0,-75,-90), 0.97},
+    fempos = {Vector(0.25,-0.8,0), Angle(0,-80,-90), 0.92},
     skin = 0,
     norender = true,
     placement = "head",
@@ -224,8 +213,8 @@ add("gta focusshat", {
 add("gta depoliceman", {
     model = "models/depoliceman/depoliceman.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,-1,0), Angle(0,-80,-90), 0.9},
+    fempos = {Vector(0.25,-1,0), Angle(0,-85,-90), 0.85},
     skin = 0,
     norender = true,
     placement = "head",
@@ -235,8 +224,8 @@ add("gta depoliceman", {
 add("gta arab", {
     model = "models/arab/arab.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-11.3,-3.5,1), Angle(0,-80,-90), 1},
+    fempos = {Vector(-11.75,-3.5,1), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -246,8 +235,8 @@ add("gta arab", {
 add("gta gingerbrad", {
     model = "models/gingerbrad/gingerbrad.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-4.3,-1.4,0), Angle(0,-80,-87), 1},
+    fempos = {Vector(-4.75,-1.4,0), Angle(0,-85,-87), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -257,8 +246,8 @@ add("gta gingerbrad", {
 add("gta cluckinballs", {
     model = "models/cluckinballs/cluckinballs.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-3.8,-1,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(-4.25,-1,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "head",
@@ -290,19 +279,30 @@ add("gta animm", {
 add("gta balaclava_hood", {
     model = "models/balaclava_hood/balaclava_hood.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-26.9,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-25.97,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-26.9,-5.5,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(-25.97,-5.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
     name = "GTA Balaclava Hood"
 })
 
+add("gta bandana01", {
+    model = "models/bandana01/bandana01.mdl",
+    bone = "ValveBiped.Bip01_Head1",
+    malepos = {Vector(-28.3,-6.7,0), Angle(0,-79,-90), 1.05},
+    fempos = {Vector(-27.37,-6.7,0), Angle(0,-84,-90), 1},
+    skin = 0,
+    norender = true,
+    placement = "face",
+    name = "GTA Bandana"
+})
+
 add("gta bignessmask", {
     model = "models/bignessmask/bignessmask.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-26.9,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-25.97,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-27.4,-5.5,0), Angle(0,-80,-90), 1},
+    fempos = {Vector(-26.47,-5.5,0), Angle(0,-85,-90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
@@ -356,63 +356,30 @@ add("gta killer228", {
 add("gta killer228debil", {
     model = "models/killer228debil/killer228debil.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-26.9,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-25.97,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-27.9,-5.5,0), Angle(0,-80,-90), 1.02},
+    fempos = {Vector(-26.97,-5.5,0), Angle(0,-85,-90), 0.97},
     skin = 0,
     norender = true,
     placement = "face",
     name = "GTA Killer Mask Debil"
 })
 
-add("gta lucha", {
-    model = "models/lucha/lucha.mdl",
-    bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-26.9,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-25.97,0,0), Angle(0,-85,-90), 0.95},
-    skin = 0,
-    norender = true,
-    placement = "face",
-    name = "GTA Lucha Mask"
-})
-
 add("gta smailface", {
     model = "models/smailface/smailface.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-26.9,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-25.97,0,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(-25.8,-5.2,0), Angle(0,-80,-90), 0.95},
+    fempos = {Vector(-24.87,-5.2,0), Angle(0,-85,-90), 0.9},
     skin = 0,
     norender = true,
     placement = "face",
     name = "GTA Smiley Face Mask"
 })
 
-add("gta ls", {
-    model = "models/ls/ls.mdl",
-    bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-14.8,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-14.47,0,0), Angle(0,-85,-90), 0.95},
-    skin = 0,
-    norender = true,
-    placement = "face",
-    name = "GTA LS Mask"
-})
-
-add("gta teef", {
-    model = "models/teef/teef.mdl",
-    bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-14.8,0,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(-14.47,0,0), Angle(0,-85,-90), 0.95},
-    skin = 0,
-    norender = true,
-    placement = "face",
-    name = "GTA Teeth Mask"
-})
-
 add("gta beanie", {
     model = "models/beanie/beanie.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(-3.2,0,0), Angle(0,-80,0), 1.05},
-    fempos = {Vector(-3.46,0,0), Angle(0,-85,0), 1},
+    malepos = {Vector(0.8,-3.5,0), Angle(0,-55,0), 1.05},
+    fempos = {Vector(0.54,-3.5,0), Angle(0,-60,0), 1},
     skin = 0,
     norender = true,
     placement = "head",
@@ -433,23 +400,12 @@ add("gta lightvest", {
 add("gta wristwatches01", {
     model = "models/wristwatches01/wristwatches01.mdl",
     bone = "ValveBiped.Bip01_L_Hand",
-    malepos = {Vector(0,0,0), Angle(0,0,0), 1},
-    fempos = {Vector(0,0,0), Angle(0,0,0), 0.9},
+    malepos = {Vector(4.5,0,0), Angle(-85,-180,-5), 1},
+    fempos = {Vector(4.5,0,0), Angle(-85,-180,-5), 0.9},
     skin = 0,
     norender = false,
     placement = "spine",
     name = "GTA Wrist Watch"
-})
-
-add("gta biker_accs", {
-    model = "models/biker_accs/biker_accs.mdl",
-    bone = "ValveBiped.Bip01_L_Hand",
-    malepos = {Vector(0,0,0), Angle(0,0,0), 1},
-    fempos = {Vector(0,0,0), Angle(0,0,0), 0.9},
-    skin = 0,
-    norender = false,
-    placement = "spine",
-    name = "GTA Biker Wristband"
 })
 
 -- duffle bags: they carry the player skeleton, so they are bonemerged (no offsets needed)
