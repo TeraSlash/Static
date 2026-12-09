@@ -14,6 +14,7 @@ end
 function hg.Appearance.LoadAppearanceFile(strFile_name)
 	if not file.Exists(dir .. strFile_name .. ".json", "DATA") then return false end
 	local tblAppearance = util.JSONToTable(file.Read(dir .. strFile_name .. ".json"))
+	if istable(tblAppearance) and hg.Appearance.NormalizeAttachments and istable(tblAppearance.AAttachments) then hg.Appearance.NormalizeAttachments(tblAppearance.AAttachments) end
 
 	if not hg.Appearance.AppearanceValidater(tblAppearance) then return false, "file is damaged [data/zcity/appearances/" .. strFile_name .. ".json]"  end
 

@@ -20,14 +20,22 @@ colors.previewBorder = Color(255,200,50,255)
 local presetsDir = "zcity/appearances/presets/"
 local SOUND_APPEARANCE_SUCCESS = "ui/rem_success.wav"
 
+-- the preset keeps everything of the look: clothes, colour, accessories in their six slots, bodygroups, and the
+-- accessory tunings / skins (they live in ABodygroups)
 local function SavePreset(strName, tblAppearance)
     file.CreateDir(presetsDir)
-    file.Write(presetsDir .. strName .. ".json", util.TableToJSON(tblAppearance, true))
+    local copy = table.Copy(tblAppearance)
+    copy.ABodygroups = istable(copy.ABodygroups) and copy.ABodygroups or {}
+    copy.AAttachments = hg.Appearance.NormalizeAttachments and hg.Appearance.NormalizeAttachments(copy.AAttachments) or copy.AAttachments
+    file.Write(presetsDir .. strName .. ".json", util.TableToJSON(copy, true))
 end
 
 local function LoadPreset(strName)
     if not file.Exists(presetsDir .. strName .. ".json", "DATA") then return nil end
-    return util.JSONToTable(file.Read(presetsDir .. strName .. ".json", "DATA"))
+    local at = util.JSONToTable(file.Read(presetsDir .. strName .. ".json", "DATA"))
+    -- older presets only have three accessory slots: fill the rest so Face 2 / Hat 2 / Body 2 work
+    if istable(at) and hg.Appearance.NormalizeAttachments then at.AAttachments = hg.Appearance.NormalizeAttachments(at.AAttachments) end
+    return at
 end
 
 local function GetPresetList()
@@ -954,7 +962,7 @@ local function BuildAppearancePage(page, menu)
     local function UpdateAppearance(tbl)
         ui.AppearanceTable = table.Copy(tbl or ui.AppearanceTable or {})
         local at = ui.AppearanceTable
-        at.AAttachments = at.AAttachments or {"none", "none", "none", "none", "none", "none"}
+        at.AAttachments = hg.Appearance.NormalizeAttachments and hg.Appearance.NormalizeAttachments(at.AAttachments) or at.AAttachments or {"none", "none", "none", "none", "none", "none"}
         at.AClothes = at.AClothes or {}
         at.ABodygroups = at.ABodygroups or {}
         at.AColor = at.AColor or color_white
@@ -2663,7 +2671,7 @@ local function BuildAppearancePage(page, menu)
         return view
     end
 
-    local PRESET_COLS, PRESET_ROWS = 4, 2
+    local PRESET_COLS, PRESET_ROWS = 3, 2
 
     function OpenPresetBrowser()
         if IsValid(ui.presets) then ui.presets:Remove() end
@@ -2755,6 +2763,7 @@ local function BuildAppearancePage(page, menu)
                 local card = vgui.Create("DPanel", grid)
                 card.Hover = 0
                 card.DeleteArmed = 0
+                card.UpdateArmed = 0
                 local lines = PresetLines(entry.at)
                 local previewW
 
@@ -2766,20 +2775,23 @@ local function BuildAppearancePage(page, menu)
                         view:SetPos(U(10), U(10))
                         view:SetSize(previewW, h - U(20))
                     end
-                    if this.LoadButton then
+                    if this.LoadButton and this.UpdateButton and this.DeleteButton then
                         local bx = previewW + U(24)
                         local bw = w - bx - U(14)
-                        local half = math.floor((bw - U(8)) / 2)
+                        local third = math.floor((bw - U(16)) / 3)
                         this.LoadButton:SetPos(bx, h - U(52))
-                        this.LoadButton:SetSize(half, U(38))
-                        this.DeleteButton:SetPos(bx + half + U(8), h - U(52))
-                        this.DeleteButton:SetSize(bw - half - U(8), U(38))
+                        this.LoadButton:SetSize(third, U(38))
+                        this.UpdateButton:SetPos(bx + third + U(8), h - U(52))
+                        this.UpdateButton:SetSize(third, U(38))
+                        this.DeleteButton:SetPos(bx + (third + U(8)) * 2, h - U(52))
+                        this.DeleteButton:SetSize(bw - (third + U(8)) * 2, U(38))
                     end
                 end
 
                 card.Think = function(this)
                     this.Hover = LerpFT(0.2, this.Hover or 0, this:IsHovered() and 1 or 0)
                     if this.DeleteArmed > 0 and CurTime() > this.DeleteArmed then this.DeleteArmed = 0 end
+                    if this.UpdateArmed > 0 and CurTime() > this.UpdateArmed then this.UpdateArmed = 0 end
                 end
 
                 card.Paint = function(this, w, h)
@@ -2823,6 +2835,24 @@ local function BuildAppearancePage(page, menu)
                         notification.AddLegacy("Failed to load preset!", NOTIFY_ERROR, 3)
                     end
                 end, true)
+
+                -- Update: overwrites this preset with the look you are wearing right now (asks once)
+                card.UpdateButton = K.Button(card, "Update", function()
+                    if card.UpdateArmed > 0 then
+                        SavePreset(entry.name, ui.AppearanceTable)
+                        surface.PlaySound("buttons/button14.wav")
+                        notification.AddLegacy("Preset '" .. entry.name .. "' updated!", NOTIFY_GENERIC, 3)
+                        readPresets()
+                        showPage(page)
+                    else
+                        card.UpdateArmed = CurTime() + 2.5
+                    end
+                end)
+                local updatePaint = card.UpdateButton.Paint
+                card.UpdateButton.Paint = function(this, w, h)
+                    this.Label = card.UpdateArmed > 0 and "Sure?" or "Update"
+                    return updatePaint(this, w, h)
+                end
 
                 card.DeleteButton = K.Button(card, "Delete", function()
                     if card.DeleteArmed > 0 then

@@ -89,6 +89,7 @@ local function ForceApplyAppearance(ply, tbl, noModelChange)
     --    end)
     --end
 
+    if istable(tbl.AAttachments) and hg.Appearance.NormalizeAttachments then hg.Appearance.NormalizeAttachments(tbl.AAttachments) end
     local bodygroups = ply:GetBodyGroups()
     if hg.Appearance.RegisterEntityBodygroups then hg.Appearance.RegisterEntityBodygroups(ply, istable(tMdl) and tMdl.sex) end
     tbl.ABodygroups = tbl.ABodygroups or {}

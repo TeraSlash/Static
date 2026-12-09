@@ -7,8 +7,20 @@ hg.Appearance = hg.Appearance or {}
 local MAX_ATTACHMENTS = 6   -- 1 hat, 2 face, 3 body, 4 hat 2, 5 face 2, 6 body 2
 local MAX_PER_PLACEMENT = 2 -- never three hats
 
+-- Always six slots in a row (1 hat, 2 face, 3 body, 4 hat 2, 5 face 2, 6 body 2). Older presets / appearance files only
+-- have the first three (or none): filling slot 5 of those left a hole, and the code that walks the list stopped at the hole,
+-- so "Face 2" sometimes vanished. Missing slots become "none"; what is there stays where it is.
+function hg.Appearance.NormalizeAttachments(tbl)
+	local out = istable(tbl) and tbl or {}
+	for i = 1, MAX_ATTACHMENTS do
+		if not isstring(out[i]) then out[i] = "none" end
+	end
+	return out
+end
+
 local function ValidateAttachments(tbl)
 	if not istable(tbl) then return false end
+	hg.Appearance.NormalizeAttachments(tbl)
 	if table.Count(tbl) > MAX_ATTACHMENTS then return false, "Too many" end
 
 	local occupied = {}
