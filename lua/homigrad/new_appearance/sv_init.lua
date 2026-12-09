@@ -109,6 +109,7 @@ local function ForceApplyAppearance(ply, tbl, noModelChange)
     end
 
     ply:SetNetVar("Accessories", tbl.AAttachments)
+    ply:SetNetVar("AccBodygroups", hg.CollectAccessoryBodygroups and hg.CollectAccessoryBodygroups(tbl) or {})
 
     ply.CurAppearance = {}
     table.CopyFromTo(tbl, ply.CurAppearance)
@@ -181,6 +182,7 @@ function ApplyAppearanceRagdoll(ent, ply)
     if !Appearance then return end
     ent:SetNWString("PlayerName", ply:GetNWString("PlayerName", Appearance.AName))
     ent:SetNetVar("Accessories", ply:GetNetVar("Accessories",""))
+    ent:SetNetVar("AccBodygroups", ply:GetNetVar("AccBodygroups", {}))
 
     local tMdl = APmodule.PlayerModels[1][ent:GetModel()] or APmodule.PlayerModels[2][ent:GetModel()] or ent:GetModel()
     if istable(tMdl) then

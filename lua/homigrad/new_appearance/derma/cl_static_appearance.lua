@@ -1779,6 +1779,31 @@ local function BuildAppearancePage(page, menu)
             end
         end
 
+        -- accessories: a section is added only when a worn accessory's model really has bodygroups to choose from
+        -- (nothing is added - no empty section - for accessories without any)
+        local accessoryRows = {}
+        if hg.GetAccessoryBodygroups then
+            local worn = {}
+            for _, accessory in ipairs(istable(ui.AppearanceTable.AAttachments) and ui.AppearanceTable.AAttachments or {}) do
+                if isstring(accessory) and accessory ~= "" and accessory ~= "none" and not worn[accessory] and hg.Accessories and hg.Accessories[accessory] then
+                    worn[accessory] = true
+                    for _, bg in ipairs(hg.GetAccessoryBodygroups(accessory)) do
+                        accessoryRows[#accessoryRows + 1] = {
+                            bg = hg.AccessoryBodygroupKey(accessory, bg.name),
+                            name = string.NiceName(hg.Accessories[accessory].name or accessory) .. " - " .. bg.name,
+                            options = bg.options,
+                            idx = bg.idx,
+                            accessory = true,
+                        }
+                    end
+                end
+            end
+        end
+        if #accessoryRows > 0 then
+            groups[#groups + 1] = {header = "ACCESSORIES"}
+            for _, row in ipairs(accessoryRows) do groups[#groups + 1] = row end
+        end
+
         local catcher = vgui.Create("DButton", menu)
         ui.bodyCatcher = catcher
         catcher:SetText("")
@@ -1815,7 +1840,19 @@ local function BuildAppearancePage(page, menu)
             if IsValid(catcher) then catcher:Remove() end
         end
 
+        local number = 0
         for index, group in ipairs(groups) do
+          if group.header then
+            local hrow = vgui.Create("DPanel", pop)
+            hrow:SetPos(U(12), U(52) + (index - 1) * rowH)
+            hrow:SetSize(pw - U(24), rowH - U(8))
+            hrow.Paint = function(this, w, h)
+                K.Text(group.header, "ZC_K_Kicker", U(2), h / 2 + U(6), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                surface.SetDrawColor(255, 255, 255, 40)
+                surface.DrawRect(0, h - 1, w, 1)
+            end
+          else
+            number = number + 1
             local count = #group.options
             local function current()
                 local value = ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups[group.bg or ""]
@@ -1843,7 +1880,7 @@ local function BuildAppearancePage(page, menu)
             row.Paint = function(this, w, h)
                 surface.SetDrawColor(30, 30, 33, 235)
                 surface.DrawRect(0, 0, w, h)
-                K.Text(index .. ".  " .. K.Fit(group.name, "ZC_K_Kicker", U(130)), "ZC_K_Kicker", U(14), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                K.Text(number .. ".  " .. K.Fit(group.name, "ZC_K_Kicker", U(130)), "ZC_K_Kicker", U(14), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 if count == 0 then
                     K.Text("NOT ON THIS MODEL", "ZC_K_Kicker", w - U(14), h / 2, c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
                     return
@@ -1870,6 +1907,7 @@ local function BuildAppearancePage(page, menu)
                     b.DoClick = function() step(side) end
                 end
             end
+          end
         end
     end
 
@@ -2310,6 +2348,7 @@ local function BuildAppearancePage(page, menu)
         end
 
         function view:PostDrawModel(ent)
+            ent.StaticAccBG = at.ABodygroups
             for _, attach in ipairs(at.AAttachments or {}) do
                 local accessoryData = hg.Accessories and hg.Accessories[attach]
                 if accessoryData then

@@ -224,6 +224,7 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 	--	model:SetFlexWeight(model:GetFlexIDByName(ThatPlyIsFemale(ply) and "F" or "M"),1)
 	--end
 	model:SetSkin( isfunction(accessData["skin"]) and accessData["skin"](ent) or accessData["skin"] )
+	if hg.ApplyAccessoryBodygroups then hg.ApplyAccessoryBodygroups(model, accessories, ply, ent) end
 
 	if not IsValid(model) then ply.modelAccess[accessories] = nil return end
 
