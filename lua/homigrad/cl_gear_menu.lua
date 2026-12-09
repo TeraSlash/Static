@@ -1,8 +1,8 @@
 -- "Gear": ONE radial menu entry that holds the old "Drop Equipment" and "Drop Ammo" menus as two sections of one
--- window, plus a carried-weight bar along the bottom.
+-- window; the ticked rail along the top is the carried-weight gauge.
 --   * left section  EQUIPMENT: worn armor / flashlight / sling / brass knuckles - LMB drops the piece
 --   * right section AMMO:      LMB drops "count" rounds of the type, RMB drops all of it (the Count slider sets "count")
---   * bottom        WEIGHT:    the same weight the movement code uses (hg.CalculateWeight: weapons + ammo + armor mass);
+--   * top rail      WEIGHT:    the same weight the movement code uses (hg.CalculateWeight: weapons + ammo + armor mass);
 --                              speed follows 1 / (weight / 140 + 1). 140 is only a recommended maximum - there is no hard cap,
 --                              you just keep getting slower.
 -- Console command: hg_gearmenu (opens / closes it). The old "Drop Equipment" / "Drop Ammo" radial entries are replaced
@@ -102,27 +102,6 @@ local function DrawPanel(x, y, w, h, c, sel, plain, fade)
     end
 end
 
--- the radial menu's ticked ring, laid out straight: a rail with a long tick every fifth one and a pointer on top
-local function DrawRail(x, y, w)
-    draw.NoTexture()
-    local th = math.max(1, S(1.2))
-    surface.SetDrawColor(255, 255, 255, 140)
-    surface.DrawRect(x, y, w, th)
-    local step = S(12)
-    local n = math.floor(w / step)
-    local center = math.floor(n / 2)
-    for t = 0, n do
-        local major = (t - center) % 5 == 0
-        local tw = math.max(1, S(major and 2.4 or 1.4))
-        surface.SetDrawColor(255, 255, 255, major and 175 or 70)
-        local len = major and S(22) or S(10)
-        surface.DrawRect(x + t * step - tw / 2, y - len, tw, len)
-    end
-    local cx = x + center * step
-    surface.SetDrawColor(255, 255, 255, 255)
-    Poly({ { x = cx - S(14), y = y - S(56) }, { x = cx + S(14), y = y - S(56) }, { x = cx, y = y - S(28) } })
-end
-
 local function FitText(text, font, maxW)
     text = tostring(text or "")
     surface.SetFont(font)
@@ -136,6 +115,43 @@ end
 local function Text(str, font, x, y, color, ax, ay)
     draw.SimpleText(str, font, x, y, color, ax or TEXT_ALIGN_LEFT, ay or TEXT_ALIGN_TOP)
 end
+
+-- the radial menu's ticked ring, laid out straight, used as the CARRIED WEIGHT gauge: one tick per 2 weight, a long
+-- one every 10, the ticks up to your weight are lit and the pointer sits on it. Below the rail: the marks that matter.
+local function DrawWeightRail(x, y, w, total)
+    draw.NoTexture()
+    local function X(weight) return x + math.Clamp(weight / RECOMMENDED_MAX, 0, 1) * w end
+
+    local th = math.max(1, S(1.2))
+    surface.SetDrawColor(255, 255, 255, 140)
+    surface.DrawRect(x, y, w, th)
+
+    for wt = 0, RECOMMENDED_MAX, 2 do
+        local major = wt % 10 == 0
+        local lit = wt <= total
+        local tw = math.max(1, S(major and 2.4 or 1.4))
+        local len = major and S(22) or S(10)
+        surface.SetDrawColor(255, 255, 255, lit and (major and 240 or 170) or (major and 110 or 50))
+        surface.DrawRect(X(wt) - tw / 2, y - len, tw, len)
+    end
+
+    -- the pointer on your weight
+    local px = X(total)
+    surface.SetDrawColor(255, 255, 255, 255)
+    Poly({ { x = px - S(14), y = y - S(56) }, { x = px + S(14), y = y - S(56) }, { x = px, y = y - S(28) } })
+
+    -- the marks
+    local function Mark(weight, label, align, bright)
+        local mx = X(weight)
+        surface.SetDrawColor(255, 255, 255, bright and 255 or 170)
+        surface.DrawRect(mx - 1, y, 2, S(7))
+        Text(label, "ZC_Gear_Small", mx, y + S(9), bright and col_text or col_dim, align)
+    end
+    Mark(NO_PENALTY, "NO PENALTY  15.6", TEXT_ALIGN_CENTER)
+    Mark(HEAVY, "HEAVY  70", TEXT_ALIGN_CENTER)
+    Mark(RECOMMENDED_MAX, "RECOMMENDED MAX  140", TEXT_ALIGN_RIGHT, true)
+end
+
 
 -- the radial menu's crosshair: a small cross around a diamond, drawn where the mouse is
 local function DrawCrosshair(mx, my, alpha)
@@ -406,65 +422,6 @@ local function StatusOf(total)
     return "OVERLOADED"
 end
 
-local function PaintWeight(self, w, h)
-    DrawPanel(0, 0, w, h, S(14), 0)
-
-    local total, equipment, ammo, weapons, speed = CalcWeight()
-    local pad = S(26)
-
-    Text("CARRIED WEIGHT", "ZC_Gear_Label", pad, S(20), col_dim)
-    surface.SetFont("ZC_Gear_Label")
-    local lw = surface.GetTextSize("CARRIED WEIGHT") + S(16)
-    Text(string.format("%.1f", total), "ZC_Gear_Num", pad + lw, S(18), col_text)
-    surface.SetFont("ZC_Gear_Num")
-    local nw = surface.GetTextSize(string.format("%.1f", total)) + S(8)
-    Text(string.format("/ %d   -   equipment %.1f   -   ammo %.1f   -   weapons %.1f", RECOMMENDED_MAX, equipment, ammo, weapons), "ZC_Gear_Label", pad + lw + nw, S(20), col_dim)
-
-    local over = total >= RECOMMENDED_MAX
-    local blink = (not over) or math.sin(CurTime() * 6) > 0
-    Text(StatusOf(total), "ZC_Gear_Status", w - pad - S(190), S(14), blink and col_text or col_dim, TEXT_ALIGN_RIGHT)
-    Text(string.format("SPEED %d%%", math.Round(speed * 100)), "ZC_Gear_Label", w - pad, S(22), col_dim, TEXT_ALIGN_RIGHT)
-
-    -- the ticked scale (0 .. recommended max)
-    local x0, x1 = pad, w - pad
-    local sw = x1 - x0
-    local y = S(78)
-    local function X(weight) return x0 + math.Clamp(weight / RECOMMENDED_MAX, 0, 1) * sw end
-
-    surface.SetDrawColor(255, 255, 255, 110)
-    surface.DrawRect(x0, y, sw, 1)
-    for wt = 0, RECOMMENDED_MAX, 5 do
-        local major = wt % 20 == 0
-        surface.SetDrawColor(255, 255, 255, major and 130 or 60)
-        surface.DrawRect(X(wt), y - (major and S(14) or S(7)), 1, major and S(14) or S(7))
-    end
-
-    -- filled part
-    local fx = X(total)
-    surface.SetDrawColor(255, 255, 255, 235)
-    for px = x0, fx - 1, S(5) do
-        surface.DrawRect(px, y - S(4), 2, S(7))
-    end
-
-    -- pointer
-    draw.NoTexture()
-    local tri = { { x = fx - S(8), y = y - S(26) }, { x = fx + S(8), y = y - S(26) }, { x = fx, y = y - S(13) } }
-    surface.SetDrawColor(255, 255, 255, 255)
-    surface.DrawPoly(tri)
-    surface.DrawPoly({ tri[3], tri[2], tri[1] })
-
-    -- markers
-    local function Marker(weight, label, align, bright)
-        local mx = X(weight)
-        surface.SetDrawColor(255, 255, 255, bright and 255 or 160)
-        surface.DrawRect(mx, y, 1, S(18))
-        Text(label, "ZC_Gear_Small", mx, y + S(22), bright and col_text or col_dim, align)
-    end
-    Marker(NO_PENALTY, "NO PENALTY - 15.6", TEXT_ALIGN_CENTER)
-    Marker(HEAVY, "HEAVY - 70", TEXT_ALIGN_CENTER)
-    Marker(RECOMMENDED_MAX, "RECOMMENDED MAX - 140", TEXT_ALIGN_RIGHT, true)
-end
-
 local function Open()
     if IsValid(hg.GearMenu.Panel) then
         hg.GearMenu.Panel:Close()
@@ -521,7 +478,25 @@ local function Open()
         -- (no window box: like the radial menu, the panels float over the game)
         Text("EQUIPMENT & AMMO", "ZC_Gear_Small", pad + S(4), S(16), col_dim)
         Text("Gear", "ZC_Gear_Title", pad, S(30), col_text)
-        DrawRail(pad, S(100), w - pad * 2)
+
+        -- the top rail is the carried-weight gauge (the same weight the movement code uses)
+        local total, equipment, ammo, weapons, speed = CalcWeight()
+        local nx = pad + S(270)
+        local totalText = string.format("%.1f", total)
+        Text("CARRIED WEIGHT", "ZC_Gear_Small", nx, S(16), col_dim)
+        Text(totalText, "ZC_Gear_Big", nx, S(30), col_text)
+        surface.SetFont("ZC_Gear_Big")
+        local tw = surface.GetTextSize(totalText)
+        Text("/ " .. RECOMMENDED_MAX, "ZC_Gear_Label", nx + tw + S(8), S(47), col_dim)
+        Text(string.format("equipment %.1f   -   ammo %.1f   -   weapons %.1f", equipment, ammo, weapons), "ZC_Gear_Small", nx, S(70), col_dim)
+
+        local over = total >= RECOMMENDED_MAX
+        local blink = (not over) or math.sin(CurTime() * 6) > 0
+        local rx = w - pad - S(46) - S(26)
+        Text(StatusOf(total), "ZC_Gear_Status", rx, S(24), blink and col_text or col_dim, TEXT_ALIGN_RIGHT)
+        Text(string.format("SPEED %d%%", math.Round(speed * 100)), "ZC_Gear_Label", rx, S(60), col_dim, TEXT_ALIGN_RIGHT)
+
+        DrawWeightRail(pad, S(100), w - pad * 2, total)
     end
 
     -- close button (x)
@@ -542,9 +517,8 @@ local function Open()
     function close:DoClick() menu:Close() end
 
     -- the two sections
-    local colTop = S(118)
-    local weightH = S(118)
-    local colH = H - colTop - weightH - S(24) - pad
+    local colTop = S(140) -- (below the weight rail and its marks)
+    local colH = H - colTop - pad
     local gap = S(26)
     local colW = (W - pad * 2 - gap) / 2
 
@@ -633,12 +607,6 @@ local function Open()
         Text("RMB", "ZC_Gear_Small", S(22) + S(130), h - S(78), col_text)
         Text("drop all", "ZC_Gear_Small", S(22) + S(164), h - S(78), col_dim)
     end
-
-    -- the weight bar
-    local weight = vgui.Create("DPanel", menu)
-    weight:SetPos(pad, H - pad - weightH)
-    weight:SetSize(W - pad * 2, weightH)
-    weight.Paint = PaintWeight
 
     -- (re)build the rows from the player's real equipment / ammo
     function menu:Rebuild()
