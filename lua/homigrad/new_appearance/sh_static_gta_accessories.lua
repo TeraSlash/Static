@@ -92,8 +92,8 @@ add("gta shotgalsses", {
 add("gta biker_glasses", {
     model = "models/biker_glasses/biker_glasses.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(0.7,-1.7,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(0.25,-1.61,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(0.7,0,0), Angle(0,100,90), 1},
+    fempos = {Vector(0.25,0,0), Angle(0,95,90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
@@ -103,8 +103,8 @@ add("gta biker_glasses", {
 add("gta business_nerd_glasses_01", {
     model = "models/business_nerd_glasses_01/business_nerd_glasses_01.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(5.35,-4.3,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(4.67,-4.08,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(5.35,0,0), Angle(0,100,90), 1},
+    fempos = {Vector(4.67,0,0), Angle(0,95,90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",
@@ -114,8 +114,8 @@ add("gta business_nerd_glasses_01", {
 add("gta exclusive_glasses", {
     model = "models/exclusive_glasses/exclusive_glasses.mdl",
     bone = "ValveBiped.Bip01_Head1",
-    malepos = {Vector(5.35,-4.3,0), Angle(0,-80,-90), 1},
-    fempos = {Vector(4.67,-4.08,0), Angle(0,-85,-90), 0.95},
+    malepos = {Vector(5.35,0,0), Angle(0,100,90), 1},
+    fempos = {Vector(4.67,0,0), Angle(0,95,90), 0.95},
     skin = 0,
     norender = true,
     placement = "face",

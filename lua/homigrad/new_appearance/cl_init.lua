@@ -225,6 +225,9 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 	--end
 	model:SetSkin( isfunction(accessData["skin"]) and accessData["skin"](ent) or accessData["skin"] )
 	if hg.ApplyAccessoryBodygroups then hg.ApplyAccessoryBodygroups(model, accessories, ply, ent) end
+	-- scale is read every frame so the hg_acc_* placement commands show their result straight away
+	local placeScale = (accessData[fem and "fempos" or "malepos"] or {})[3] or 1
+	if model.StaticPlaceScale ~= placeScale then model.StaticPlaceScale = placeScale model:SetModelScale(placeScale) end
 
 	if not IsValid(model) then ply.modelAccess[accessories] = nil return end
 
