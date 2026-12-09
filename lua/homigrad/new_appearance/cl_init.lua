@@ -82,11 +82,22 @@ local function HideOwnAccessoriesWhenDead(ply)
 	if not IsValid(localPly) then return false end
 	if not (localPly.DeathHideAccessories or not localPly:Alive()) then return false end
 
-	local owner = (ply:IsRagdoll() and hg.RagdollOwner(ply)) or ply
+	-- is this your own body? (hg.RagdollOwner only knows the live "fake" ragdoll - after death the corpse is the
+	-- "RagdollDeath" one and it no longer counts, which is why the hats / glasses used to stay on it)
+	local owner = ply
+	if ply:IsRagdoll() then
+		owner = hg.RagdollOwner(ply)
+		if not owner then
+			local ragOwner = ply:GetNWEntity("ply")
+			if ply == localPly.FakeRagdoll or ply == localPly.OldRagdoll or ply == localPly:GetNWEntity("RagdollDeath") or ply == localPly:GetNWEntity("FakeRagdoll") or ragOwner == localPly then
+				owner = localPly
+			end
+		end
+	end
 	if owner ~= localPly then return false end
 
 	-- the models can hang on the player or on either of its ragdolls
-	for _, holder in ipairs({ply, owner, ply.FakeRagdoll, ply.OldRagdoll}) do
+	for _, holder in ipairs({ply, owner, ply.FakeRagdoll, ply.OldRagdoll, owner:GetNWEntity("RagdollDeath")}) do
 		if IsValid(holder) and holder.modelAccess then
 			for k, v in pairs(holder.modelAccess) do
 				if IsValid(v) then v:Remove() end
