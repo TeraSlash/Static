@@ -2618,6 +2618,13 @@ local function BuildAppearancePage(page, menu)
         view.AppearanceTable = at
 
         function view:LayoutEntity(ent)
+            -- the field of view is horizontal: keep the same height of the picture whatever width the card gives it,
+            -- so the whole character always fits (a wider card used to zoom in and cut the head / feet off)
+            local pw, ph = self:GetWide(), self:GetTall()
+            if pw > 0 and ph > 0 then
+                local tanVertical = math.tan(math.rad(19 / 2)) / 0.40
+                self:SetFOV(math.Clamp(math.deg(2 * math.atan(tanVertical * pw / ph)), 10, 60))
+            end
             if not self.Prepared then
                 self.Prepared = true
                 for _, name in ipairs({"idle_suitcase", "idle_all_01", "reference"}) do
