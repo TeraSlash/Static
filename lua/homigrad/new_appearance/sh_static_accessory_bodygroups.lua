@@ -7,8 +7,38 @@ hg = hg or {}
 
 local PREFIX = "acc|"
 
+local TUNE_PREFIX = "accpos|"
+
 function hg.AccessoryBodygroupKey(accessory, bodygroup)
 	return PREFIX .. tostring(accessory) .. "|" .. tostring(bodygroup)
+end
+
+-- placement tweaks from the appearance menu's tuner, stored next to the bodygroups as
+-- "accpos|<accessory>" = "up,forward,side,pitch,yaw,roll,scale" (changes on top of the accessory's own placement)
+function hg.AccessoryTuneKey(accessory)
+	return TUNE_PREFIX .. tostring(accessory)
+end
+
+local tuneCache = {}
+
+function hg.ParseAccessoryTune(str)
+	if not isstring(str) then return nil end
+	local cached = tuneCache[str]
+	if cached ~= nil then return cached or nil end
+
+	local out = {}
+	for part in string.gmatch(str, "[^,]+") do out[#out + 1] = tonumber(part) end
+	if #out ~= 7 then tuneCache[str] = false return nil end
+
+	for i = 1, 3 do out[i] = math.Clamp(out[i], -40, 40) end
+	for i = 4, 6 do out[i] = math.Clamp(out[i], -360, 360) end
+	out[7] = math.Clamp(out[7], 0.25, 4)
+	tuneCache[str] = out
+	return out
+end
+
+function hg.EncodeAccessoryTune(t)
+	return string.format("%.2f,%.2f,%.2f,%.1f,%.1f,%.1f,%.3f", t[1], t[2], t[3], t[4], t[5], t[6], t[7])
 end
 
 if SERVER then
@@ -23,12 +53,15 @@ if SERVER then
 
 		local count = 0
 		for key, value in pairs(tbl.ABodygroups) do
-			if count >= 16 then break end
-			if isstring(key) and isstring(value) and #key <= 128 and #value <= 64 and string.sub(key, 1, #PREFIX) == PREFIX then
-				local accessory = string.Split(key, "|")[2]
-				if accessory and worn[accessory] then
-					out[key] = value
-					count = count + 1
+			if count >= 32 then break end
+			if isstring(key) and isstring(value) and #key <= 128 and #value <= 64 then
+				local isTune = string.sub(key, 1, #TUNE_PREFIX) == TUNE_PREFIX
+				if isTune or string.sub(key, 1, #PREFIX) == PREFIX then
+					local accessory = string.Split(key, "|")[2]
+					if accessory and worn[accessory] and (not isTune or hg.ParseAccessoryTune(value)) then
+						out[key] = value
+						count = count + 1
+					end
 				end
 			end
 		end
@@ -71,16 +104,28 @@ if CLIENT then
 
 	-- puts the chosen bodygroups on an accessory model. owner: the player (or preview model) the accessory hangs on;
 	-- the choices are read from owner.StaticAccBG (the appearance menu preview) or from the networked "AccBodygroups"
+	local function GetMap(owner, ent)
+		local map = owner and owner.StaticAccBG
+		if not istable(map) then
+			if IsValid(owner) and owner.GetNetVar then map = owner:GetNetVar("AccBodygroups") end
+			if not istable(map) and IsValid(ent) and ent.GetNetVar then map = ent:GetNetVar("AccBodygroups") end
+		end
+		if not istable(map) or next(map) == nil then return nil end
+		return map
+	end
+
+	-- the placement tweak of an accessory (7 numbers) or nil when there is none
+	function hg.GetAccessoryTune(accessory, owner, ent)
+		local map = GetMap(owner, ent)
+		if not map then return nil end
+		return hg.ParseAccessoryTune(map[hg.AccessoryTuneKey(accessory)])
+	end
+
 	function hg.ApplyAccessoryBodygroups(model, accessory, owner, ent)
 		if not IsValid(model) then return end
 
-		local map = owner and owner.StaticAccBG
-		if not istable(map) then
-			local source = owner
-			if IsValid(source) and source.GetNetVar then map = source:GetNetVar("AccBodygroups") end
-			if not istable(map) and IsValid(ent) and ent.GetNetVar then map = ent:GetNetVar("AccBodygroups") end
-		end
-		if not istable(map) or next(map) == nil then return end
+		local map = GetMap(owner, ent)
+		if not map then return end
 
 		for _, bg in ipairs(model:GetBodyGroups()) do
 			local want = bg.name and map[hg.AccessoryBodygroupKey(accessory, bg.name)]

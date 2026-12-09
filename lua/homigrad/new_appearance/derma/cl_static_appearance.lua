@@ -840,7 +840,7 @@ local function BuildAppearancePage(page, menu)
     local nameEntry, tabsRow, subsRow, countLabel, gridArea, footer
     local savedSnapshot
     local Sync, ShowPage, SelectTab, RefreshTab
-    local OpenPresetBrowser, TryExit, OpenColourPicker, OpenBodygroupPicker, ToggleShowcase
+    local OpenPresetBrowser, TryExit, OpenColourPicker, OpenBodygroupPicker, OpenTuner, ToggleShowcase
 
     local function modelData()
         local at = ui.AppearanceTable
@@ -940,6 +940,8 @@ local function BuildAppearancePage(page, menu)
         if IsValid(ui.colourCatcher) then ui.colourCatcher:Remove() end
         if IsValid(ui.bodyPopup) then ui.bodyPopup:Remove() end
         if IsValid(ui.bodyCatcher) then ui.bodyCatcher:Remove() end
+        if IsValid(ui.tunePopup) then ui.tunePopup:Remove() end
+        if IsValid(ui.tuneCatcher) then ui.tuneCatcher:Remove() end
         if IsValid(menu) then
             if menu.AppearanceUI == ui then menu.AppearanceUI = nil end
             if menu.UseDefaultMenuMusic then menu:UseDefaultMenuMusic() end
@@ -1492,6 +1494,8 @@ local function BuildAppearancePage(page, menu)
     local colourButton, bodyButton
     colourButton = header:AddButton("Colour", function() OpenColourPicker(colourButton) end)
     bodyButton = header:AddButton("Bodygroups", function() OpenBodygroupPicker(bodyButton) end)
+    local tuneButton
+    tuneButton = header:AddButton("Tune", function() OpenTuner(tuneButton) end)
     header:AddButton("Random", function()
         local random = APmodule.GetRandomAppearance()
         if random then
@@ -1909,6 +1913,270 @@ local function BuildAppearancePage(page, menu)
             end
           end
         end
+    end
+
+
+    -- -----------------------------------------------------------------------
+    -- accessory tuner: moves / turns / resizes any worn accessory. Saved with the appearance (as a change on top of
+    -- the accessory's own placement), shown live in the preview, and "Copy" gives the final values as a Lua line.
+    -- -----------------------------------------------------------------------
+    local TUNE_ROWS = {
+        {label = "UP",      i = 1, steps = {0.1, 0.5, 2},  fmt = "%+.1f"},
+        {label = "FORWARD", i = 2, steps = {0.1, 0.5, 2},  fmt = "%+.1f"},
+        {label = "SIDE",    i = 3, steps = {0.1, 0.5, 2},  fmt = "%+.1f"},
+        {label = "PITCH",   i = 4, steps = {1, 5, 15},     fmt = "%+.0f"},
+        {label = "YAW",     i = 5, steps = {1, 5, 15},     fmt = "%+.0f"},
+        {label = "ROLL",    i = 6, steps = {1, 5, 15},     fmt = "%+.0f"},
+        {label = "SIZE",    i = 7, steps = {0.01, 0.05, 0.2}, fmt = "x%.2f"},
+    }
+    local STEP_NAMES = {"FINE", "NORMAL", "COARSE"}
+    local TUNE_DEFAULT = {0, 0, 0, 0, 0, 0, 1}
+
+    function OpenTuner(anchor)
+        if IsValid(ui.tunePopup) then
+            ui.tunePopup:Remove()
+            return
+        end
+        if IsValid(ui.colourPopup) then ui.colourPopup:Remove() end
+        if IsValid(ui.bodyPopup) then ui.bodyPopup:Remove() end
+
+        local function wornList()
+            local list = {}
+            for _, name in ipairs(istable(ui.AppearanceTable.AAttachments) and ui.AppearanceTable.AAttachments or {}) do
+                local data = isstring(name) and hg.Accessories and hg.Accessories[name]
+                if data and data.model then
+                    local dup
+                    for _, v in ipairs(list) do if v == name then dup = true end end
+                    if not dup then list[#list + 1] = name end
+                end
+            end
+            return list
+        end
+
+        local worn = wornList()
+        local selected = 1
+        ui.TuneStep = ui.TuneStep or 2
+        local copiedAt = 0
+
+        local function currentName() return worn[selected] end
+        local function getTune(name)
+            local raw = ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups[hg.AccessoryTuneKey(name)]
+            local t = hg.ParseAccessoryTune(raw)
+            return t and table.Copy(t) or table.Copy(TUNE_DEFAULT)
+        end
+        local function setTune(name, t)
+            ui.AppearanceTable.ABodygroups = ui.AppearanceTable.ABodygroups or {}
+            local isDefault = true
+            for i = 1, 7 do if math.abs(t[i] - TUNE_DEFAULT[i]) > 0.0001 then isDefault = false end end
+            ui.AppearanceTable.ABodygroups[hg.AccessoryTuneKey(name)] = (not isDefault) and hg.EncodeAccessoryTune(t) or nil
+            Sync()
+        end
+        local function nudge(row, dir)
+            local name = currentName()
+            if not name then return end
+            local t = getTune(name)
+            local step = row.steps[ui.TuneStep]
+            if row.i == 7 then
+                t[7] = math.Clamp(math.Round(t[7] + dir * step, 3), 0.25, 4)
+            elseif row.i >= 4 then
+                t[row.i] = math.Round(math.Clamp(t[row.i] + dir * step, -360, 360), 1)
+                -- keep the turn easy to read: -180..180
+                if t[row.i] > 180 then t[row.i] = t[row.i] - 360 elseif t[row.i] < -180 then t[row.i] = t[row.i] + 360 end
+            else
+                t[row.i] = math.Round(math.Clamp(t[row.i] + dir * step, -40, 40), 2)
+            end
+            setTune(name, t)
+        end
+        local function absoluteLine(name)
+            local data = hg.Accessories[name]
+            local t = getTune(name)
+            local out = {'["' .. name .. '"]:'}
+            for _, field in ipairs({"malepos", "fempos"}) do
+                local base = data[field]
+                if base then
+                    local pos = base[1] + Vector(t[1], -t[2], t[3])
+                    local _, ang = LocalToWorld(vector_origin, Angle(t[4], t[5], t[6]), vector_origin, base[2])
+                    out[#out + 1] = string.format("%s = {Vector(%.2f, %.2f, %.2f), Angle(%.1f, %.1f, %.1f), %.3g},", field, pos.x, pos.y, pos.z, ang.p, ang.y, ang.r, (base[3] or 1) * t[7])
+                end
+            end
+            return table.concat(out, "\n")
+        end
+
+        local catcher = vgui.Create("DButton", menu)
+        ui.tuneCatcher = catcher
+        catcher:SetText("")
+        catcher:SetSize(ScrW(), ScrH())
+        catcher.Paint = function() end
+        catcher.DoClick = function()
+            if IsValid(ui.tunePopup) then ui.tunePopup:Remove() end
+        end
+        catcher:MoveToFront()
+
+        local pw = U(470)
+        local pad = U(14)
+        local selH, rowH, btnH = U(46), U(38), U(36)
+        local ph = U(52) + selH + #TUNE_ROWS * rowH + U(10) + btnH + U(18)
+        local ax, ay = anchor:LocalToScreen(0, anchor:GetTall() + U(8))
+        local pop = vgui.Create("DPanel", menu)
+        ui.tunePopup = pop
+        pop:SetSize(pw, ph)
+        pop:SetPos(math.Clamp(ax + anchor:GetWide() - pw, U(10), ScrW() - pw - U(10)), math.min(ay, ScrH() - ph - U(10)))
+        pop:MoveToFront()
+        pop.OnRemove = function()
+            if IsValid(catcher) then catcher:Remove() end
+        end
+        pop.Paint = function(this, w, h)
+            surface.SetDrawColor(14, 14, 16, 252)
+            surface.DrawRect(0, 0, w, h)
+            K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
+            surface.SetDrawColor(255, 255, 255, 255)
+            surface.DrawRect(0, 0, w, U(3))
+            K.Text("ACCESSORY TUNER", "ZC_K_Kicker", U(18), U(28), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            if #worn == 0 then
+                K.Text("WEAR AN ACCESSORY FIRST", "ZC_K_Kicker", U(18), U(80), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            end
+        end
+
+        if #worn == 0 then
+            pop:SetTall(U(110))
+            return
+        end
+
+        local function makeButton(parent, x, y, w, h, getLabel, onClick, repeatable)
+            local b = vgui.Create("DButton", parent)
+            b:SetText("")
+            b:SetCursor("hand")
+            b:SetPos(x, y)
+            b:SetSize(w, h)
+            b.Paint = function(this, bw, bh)
+                surface.SetDrawColor(this:IsHovered() and 52 or 34, this:IsHovered() and 52 or 34, this:IsHovered() and 56 or 37, 240)
+                surface.DrawRect(0, 0, bw, bh)
+                K.Text(getLabel(), "ZC_K_Kicker", bw / 2, bh / 2, c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                return true
+            end
+            b.DoClick = function() onClick() surface.PlaySound("ui/rem_select.wav") end
+            if repeatable then
+                -- hold to keep going
+                b.Think = function(this)
+                    if this:IsDown() then
+                        this.HoldStart = this.HoldStart or CurTime()
+                        if CurTime() - this.HoldStart > 0.4 and CurTime() >= (this.NextRepeat or 0) then
+                            this.NextRepeat = CurTime() + 0.05
+                            onClick()
+                        end
+                    else
+                        this.HoldStart = nil
+                    end
+                end
+            end
+            return b
+        end
+
+        -- which accessory
+        local sel = vgui.Create("DPanel", pop)
+        sel:SetPos(pad, U(48))
+        sel:SetSize(pw - pad * 2, selH - U(6))
+        sel.Paint = function(this, w, h)
+            surface.SetDrawColor(30, 30, 33, 235)
+            surface.DrawRect(0, 0, w, h)
+            local name = currentName()
+            local data = name and hg.Accessories[name]
+            K.Text(K.Fit(string.NiceName(data and data.name or name or "-"), "ZC_K_Small", w - U(150)), "ZC_K_Small", w / 2, h / 2, c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            K.Text(string.format("%02d / %02d", selected, #worn), "ZC_K_Kicker", w - U(46), h / 2, c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        end
+        if #worn > 1 then
+            for _, side in ipairs({-1, 1}) do
+                local b = vgui.Create("DButton", sel)
+                b:SetText("")
+                b:SetCursor("hand")
+                b:SetSize(U(34), selH - U(6))
+                b:SetPos(side == -1 and 0 or (pw - pad * 2 - U(34)), 0)
+                b.Paint = function(this, w, h)
+                    DrawTriangle(w / 2, h / 2, U(11), side == 1, Color(255, 255, 255, this:IsHovered() and 255 or 170))
+                    return true
+                end
+                b.DoClick = function()
+                    selected = ((selected - 1 + side) % #worn) + 1
+                    surface.PlaySound("ui/rem_select.wav")
+                end
+            end
+        end
+
+        local function bonemerged() local n = currentName() return n and hg.Accessories[n] and hg.Accessories[n].bonemerge end
+
+        -- the value rows
+        for index, row in ipairs(TUNE_ROWS) do
+            local panel = vgui.Create("DPanel", pop)
+            panel:SetPos(pad, U(48) + selH + (index - 1) * rowH)
+            panel:SetSize(pw - pad * 2, rowH - U(6))
+            panel.Paint = function(this, w, h)
+                surface.SetDrawColor(30, 30, 33, 235)
+                surface.DrawRect(0, 0, w, h)
+                K.Text(row.label, "ZC_K_Kicker", U(14), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                if bonemerged() then
+                    K.Text("FOLLOWS THE BODY", "ZC_K_Kicker", w - U(14), h / 2, c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                    return
+                end
+                local name = currentName()
+                local value = name and getTune(name)[row.i] or 0
+                local changed = math.abs(value - TUNE_DEFAULT[row.i]) > 0.0001
+                K.Text(string.format(row.fmt, value), "ZC_K_Small", w - U(92), h / 2, changed and color_white or c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            end
+            for _, side in ipairs({-1, 1}) do
+                local b = vgui.Create("DButton", panel)
+                b:SetText("")
+                b:SetCursor("hand")
+                b:SetSize(U(34), rowH - U(6))
+                b:SetPos(side == -1 and (pw - pad * 2 - U(150)) or (pw - pad * 2 - U(42)), 0)
+                b.Paint = function(this, w, h)
+                    if bonemerged() then return true end
+                    DrawTriangle(w / 2, h / 2, U(11), side == 1, Color(255, 255, 255, this:IsHovered() and 255 or 170))
+                    return true
+                end
+                local function go() if not bonemerged() then nudge(row, side) end end
+                b.DoClick = function() go() surface.PlaySound("ui/rem_select.wav") end
+                b.Think = function(this)
+                    if this:IsDown() then
+                        this.HoldStart = this.HoldStart or CurTime()
+                        if CurTime() - this.HoldStart > 0.4 and CurTime() >= (this.NextRepeat or 0) then
+                            this.NextRepeat = CurTime() + 0.05
+                            go()
+                        end
+                    else
+                        this.HoldStart = nil
+                    end
+                end
+            end
+        end
+
+        -- bottom buttons
+        local by = U(48) + selH + #TUNE_ROWS * rowH + U(6)
+        local gap = U(8)
+        local bw = math.floor((pw - pad * 2 - gap * 3) / 4)
+        makeButton(pop, pad, by, bw, btnH, function() return "STEP " .. STEP_NAMES[ui.TuneStep] end, function()
+            ui.TuneStep = (ui.TuneStep % 3) + 1
+        end)
+        makeButton(pop, pad + (bw + gap), by, bw, btnH, function() return "FLIP" end, function()
+            local name = currentName()
+            if not name or bonemerged() then return end
+            local t = getTune(name)
+            t[5] = t[5] + 180
+            if t[5] > 180 then t[5] = t[5] - 360 end
+            setTune(name, t)
+        end)
+        makeButton(pop, pad + (bw + gap) * 2, by, bw, btnH, function() return "RESET" end, function()
+            local name = currentName()
+            if not name then return end
+            setTune(name, table.Copy(TUNE_DEFAULT))
+        end)
+        makeButton(pop, pad + (bw + gap) * 3, by, bw, btnH, function() return CurTime() - copiedAt < 1.5 and "COPIED" or "COPY" end, function()
+            local name = currentName()
+            if not name then return end
+            local line = absoluteLine(name)
+            SetClipboardText(line)
+            print("[Static] accessory placement:\n" .. line)
+            copiedAt = CurTime()
+        end)
     end
 
     BuildPager(footer, K, function() return ui.Page, ui.PageCount or 1 end, function(delta)

@@ -227,6 +227,10 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 	if hg.ApplyAccessoryBodygroups then hg.ApplyAccessoryBodygroups(model, accessories, ply, ent) end
 	-- scale is read every frame so the hg_acc_* placement commands show their result straight away
 	local placeScale = (accessData[fem and "fempos" or "malepos"] or {})[3] or 1
+	if not accessData.bonemerge then
+		local tuneScale = hg.GetAccessoryTune and hg.GetAccessoryTune(accessories, ply, ent)
+		if tuneScale then placeScale = placeScale * tuneScale[7] end
+	end
 	if model.StaticPlaceScale ~= placeScale then model.StaticPlaceScale = placeScale model:SetModelScale(placeScale) end
 
 	if not IsValid(model) then ply.modelAccess[accessories] = nil return end
@@ -254,7 +258,15 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 
 		local addvec = ((ent:GetModel() == "models/player/group01/male_06.mdl") and ((accessData.placement == "head") or (accessData.placement == "face"))) and huy_addvec or vector_origin
 
-		local pos, ang = LocalToWorld(accessData[fem and "fempos" or "malepos"][1], accessData[fem and "fempos" or "malepos"][2], bonePos, boneAng)
+		local localPos, localAng = accessData[fem and "fempos" or "malepos"][1], accessData[fem and "fempos" or "malepos"][2]
+		local tune = hg.GetAccessoryTune and not accessData.bonemerge and hg.GetAccessoryTune(accessories, ply, ent)
+		if tune then
+			-- the tweak from the appearance menu tuner, on top of the placement above
+			localPos = localPos + Vector(tune[1], -tune[2], tune[3])
+			local _, tunedAng = LocalToWorld(vector_origin, Angle(tune[4], tune[5], tune[6]), vector_origin, localAng)
+			localAng = tunedAng
+		end
+		local pos, ang = LocalToWorld(localPos, localAng, bonePos, boneAng)
 		local pos = LocalToWorld(addvec, angle_zero, pos, ang)
 		
 		--model:SetupBones()
