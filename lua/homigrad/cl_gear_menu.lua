@@ -399,10 +399,7 @@ local function PaintWeight(self, w, h)
     local nw = surface.GetTextSize(string.format("%.1f", total)) + S(8)
     Text(string.format("/ %d   -   equipment %.1f   -   ammo %.1f   -   weapons %.1f", RECOMMENDED_MAX, equipment, ammo, weapons), "ZC_Gear_Label", pad + lw + nw, S(20), col_dim)
 
-    local over = total >= RECOMMENDED_MAX
-    local blink = (not over) or math.sin(CurTime() * 6) > 0
-    Text(StatusOf(total), "ZC_Gear_Status", w - pad - S(190), S(14), blink and col_text or col_dim, TEXT_ALIGN_RIGHT)
-    Text(string.format("SPEED %d%%", math.Round(speed * 100)), "ZC_Gear_Label", w - pad, S(22), col_dim, TEXT_ALIGN_RIGHT)
+    Text(string.format("SPEED %d%%", math.Round(speed * 100)), "ZC_Gear_Label", w - pad, S(20), col_dim, TEXT_ALIGN_RIGHT)
 
     -- the ticked scale (0 .. recommended max)
     local x0, x1 = pad, w - pad
