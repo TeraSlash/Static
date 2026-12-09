@@ -21,7 +21,8 @@ local HEAVY = 70
 local DROP_COOLDOWN = 0.7
 
 -- ---------------------------------------------------------------------------------------------
--- look (the radial menu's: black, thin white lines, cut corners, ticks, small numbers)
+-- look (the radial menu's own: translucent dark panels with a white wash, white outlines with cut corners, a thin
+-- accent line inside the edge, a ticked rail with a pointer on top, small numbers, Lora, the crosshair as the mouse)
 -- ---------------------------------------------------------------------------------------------
 local function S(n)
     return math.floor(n * ScrH() / 1080 + 0.5)
@@ -29,28 +30,26 @@ end
 
 local function CreateFonts()
     local function make(name, size, weight, font)
-        surface.CreateFont(name, { font = font or "Arial", size = S(size), weight = weight, antialias = true, extended = true })
+        surface.CreateFont(name, { font = font or "Lora", size = S(size), weight = weight, antialias = true, extended = true })
     end
-    make("ZC_Gear_Title", 38, 500)
-    make("ZC_Gear_Sect", 21, 500)
-    make("ZC_Gear_Name", 21, 500)
-    make("ZC_Gear_Small", 12, 500)
-    make("ZC_Gear_Label", 13, 500)
-    make("ZC_Gear_Num", 16, 500, "Courier New")
-    make("ZC_Gear_Big", 28, 500, "Courier New")
-    make("ZC_Gear_Status", 24, 500)
+    -- (Lora is the radial menu's font)
+    make("ZC_Gear_Title", 44, 700)
+    make("ZC_Gear_Sect", 22, 700)
+    make("ZC_Gear_Name", 22, 600)
+    make("ZC_Gear_Small", 14, 600)
+    make("ZC_Gear_Label", 15, 600)
+    make("ZC_Gear_Num", 18, 700)
+    make("ZC_Gear_Big", 30, 700)
+    make("ZC_Gear_Status", 26, 700)
 end
 CreateFonts()
 hook.Add("OnScreenSizeChanged", "Static_GearFonts", CreateFonts)
 
-local col_text = Color(238, 238, 241)
-local col_dim = Color(150, 150, 158)
+local col_text = Color(245, 245, 245)
+local col_dim = Color(175, 175, 180)
 local col_faint = Color(255, 255, 255, 40)
-local col_line = Color(255, 255, 255, 120)
-local col_line_hi = Color(255, 255, 255, 235)
-local col_row = Color(22, 22, 25, 235)
-local col_row_hi = Color(48, 48, 52, 240)
-local col_frame = Color(8, 8, 10, 232)
+local col_line = Color(255, 255, 255, 190)
+local col_line_hi = Color(255, 255, 255, 255)
 
 local function Chamfer(x, y, w, h, c)
     return {
@@ -59,29 +58,68 @@ local function Chamfer(x, y, w, h, c)
     }
 end
 
-local function DrawChamfer(x, y, w, h, c, fill, line)
-    local pts = Chamfer(x, y, w, h, c)
-    if fill then
-        draw.NoTexture()
-        surface.SetDrawColor(fill)
-        surface.DrawPoly(pts)
-        local rev = {}
-        for i = #pts, 1, -1 do rev[#rev + 1] = pts[i] end
-        surface.DrawPoly(rev) -- (both windings: a convex poly only shows with the right one)
+local function Poly(pts)
+    surface.DrawPoly(pts)
+    local rev = {}
+    for i = #pts, 1, -1 do rev[#rev + 1] = pts[i] end
+    surface.DrawPoly(rev) -- (both windings: a convex poly only shows with the right one)
+end
+
+-- a line of a given thickness (a quad, like the radial menu's lines)
+local function ThickLine(x1, y1, x2, y2, th)
+    local dx, dy = x2 - x1, y2 - y1
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len < 0.01 then return end
+    local nx, ny = -dy / len * th * 0.5, dx / len * th * 0.5
+    Poly({ { x = x1 + nx, y = y1 + ny }, { x = x2 + nx, y = y2 + ny }, { x = x2 - nx, y = y2 - ny }, { x = x1 - nx, y = y1 - ny } })
+end
+
+-- one panel, drawn like a segment of the radial menu: a dark base, a white wash that grows with `sel` (0..1, hover),
+-- a white outline with cut corners and (unless `plain`) a thin accent line just inside the top edge
+local function DrawPanel(x, y, w, h, c, sel, plain)
+    sel = sel or 0
+    local th = math.max(1.5, Lerp(sel, 2.2, 3.6) * ScrH() / 1080)
+    local i = math.ceil(th / 2) + 1 -- (the outline is drawn this far inside, so nothing on the very edge gets clipped)
+
+    draw.NoTexture()
+    local fill = Chamfer(x + i, y + i, w - i * 2, h - i * 2, c)
+    surface.SetDrawColor(0, 0, 0, 170)
+    Poly(fill)
+    surface.SetDrawColor(255, 255, 255, Lerp(sel, 12, 52))
+    Poly(fill)
+
+    surface.SetDrawColor(255, 255, 255, Lerp(sel, 190, 255))
+    for n = 1, #fill do
+        local a, b = fill[n], fill[n % #fill + 1]
+        ThickLine(a.x, a.y, b.x, b.y, th)
     end
-    if line then
-        -- the straight sides are 1 px rectangles (lines on the very edge of a panel get clipped away),
-        -- only the cut corners are lines
-        surface.SetDrawColor(line)
-        surface.DrawRect(x + c, y, w - c * 2, 1)
-        surface.DrawRect(x + c, y + h - 1, w - c * 2, 1)
-        surface.DrawRect(x, y + c, 1, h - c * 2)
-        surface.DrawRect(x + w - 1, y + c, 1, h - c * 2)
-        surface.DrawLine(x + c, y, x, y + c)
-        surface.DrawLine(x + w - c, y, x + w - 1, y + c)
-        surface.DrawLine(x + w - 1, y + h - c, x + w - c, y + h - 1)
-        surface.DrawLine(x, y + h - c, x + c, y + h - 1)
+
+    if not plain then
+        surface.SetDrawColor(255, 255, 255, Lerp(sel, 90, 230))
+        local inset = S(40)
+        ThickLine(x + inset, y + S(12), x + w - inset, y + S(12), math.max(1, 1.8 * ScrH() / 1080))
     end
+end
+
+-- the radial menu's ticked ring, laid out straight: a rail with a long tick every fifth one and a pointer on top
+local function DrawRail(x, y, w)
+    draw.NoTexture()
+    local th = math.max(1, S(1.2))
+    surface.SetDrawColor(255, 255, 255, 140)
+    surface.DrawRect(x, y, w, th)
+    local step = S(12)
+    local n = math.floor(w / step)
+    local center = math.floor(n / 2)
+    for t = 0, n do
+        local major = (t - center) % 5 == 0
+        local tw = math.max(1, S(major and 2.4 or 1.4))
+        surface.SetDrawColor(255, 255, 255, major and 175 or 70)
+        local len = major and S(22) or S(10)
+        surface.DrawRect(x + t * step - tw / 2, y - len, tw, len)
+    end
+    local cx = x + center * step
+    surface.SetDrawColor(255, 255, 255, 255)
+    Poly({ { x = cx - S(14), y = y - S(56) }, { x = cx + S(14), y = y - S(56) }, { x = cx, y = y - S(28) } })
 end
 
 local function FitText(text, font, maxW)
@@ -247,7 +285,13 @@ local function AddEquipmentRow(scroll, index, item)
 
     function row:Paint(w, h)
         local hov = self:IsHovered()
-        DrawChamfer(0, 0, w, h, S(10), hov and col_row_hi or col_row, hov and col_line_hi or col_line)
+        self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, hov and 1 or 0)
+        if self.sel > 0.02 then
+            DrawPanel(0, 0, w, h, S(10), self.sel, true)
+        else
+            surface.SetDrawColor(255, 255, 255, 36)
+            surface.DrawRect(S(8), h - 1, w - S(16), 1)
+        end
         if hov then
             draw.NoTexture()
             surface.SetDrawColor(255, 255, 255, 255)
@@ -257,7 +301,7 @@ local function AddEquipmentRow(scroll, index, item)
             surface.DrawPoly({ tri[3], tri[2], tri[1] })
         end
 
-        Text(string.format("%02d", index), "ZC_Gear_Num", S(22), h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Text(string.format("%02d", index), "ZC_Gear_Small", S(24), h / 2, Color(255, 255, 255, Lerp(self.sel, 110, 240)), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
         -- (the item's own icon when it has one - nothing drawn up for the ones that do not)
         local iconSize = h - S(22)
@@ -306,7 +350,13 @@ local function AddAmmoRow(scroll, index, item, menu)
 
     function row:Paint(w, h)
         local hov = self:IsHovered()
-        DrawChamfer(0, 0, w, h, S(10), hov and col_row_hi or col_row, hov and col_line_hi or col_line)
+        self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, hov and 1 or 0)
+        if self.sel > 0.02 then
+            DrawPanel(0, 0, w, h, S(10), self.sel, true)
+        else
+            surface.SetDrawColor(255, 255, 255, 36)
+            surface.DrawRect(S(8), h - 1, w - S(16), 1)
+        end
         if hov then
             draw.NoTexture()
             surface.SetDrawColor(255, 255, 255, 255)
@@ -316,7 +366,7 @@ local function AddAmmoRow(scroll, index, item, menu)
             surface.DrawPoly({ tri[3], tri[2], tri[1] })
         end
 
-        Text(string.format("%02d", index), "ZC_Gear_Num", S(22), h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Text(string.format("%02d", index), "ZC_Gear_Small", S(24), h / 2, Color(255, 255, 255, Lerp(self.sel, 110, 240)), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
         local textX = S(64)
         Text(FitText(item.name, "ZC_Gear_Name", w - textX - S(210)), "ZC_Gear_Name", textX, h / 2 - S(2), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
@@ -356,7 +406,7 @@ local function StatusOf(total)
 end
 
 local function PaintWeight(self, w, h)
-    DrawChamfer(0, 0, w, h, S(16), col_frame, col_line)
+    DrawPanel(0, 0, w, h, S(14), 0)
 
     local total, equipment, ammo, weapons, speed = CalcWeight()
     local pad = S(26)
@@ -446,7 +496,7 @@ local function Open()
     backdrop:SetAlpha(0)
     backdrop:AlphaTo(255, 0.18, 0)
     backdrop:SetCursor("blank")
-    function backdrop:Paint(w, h) surface.SetDrawColor(0, 0, 0, 120) surface.DrawRect(0, 0, w, h) end
+    function backdrop:Paint(w, h) surface.SetDrawColor(0, 0, 0, 90) surface.DrawRect(0, 0, w, h) end
     function backdrop:OnMousePressed() if IsValid(menu) then menu:Close() end end
     backdrop:MoveToBack()
     menu:MoveToFront()
@@ -467,13 +517,10 @@ local function Open()
     menu.layers = { backdrop, crosshair }
 
     function menu:Paint(w, h)
-        -- (no blur here: it paints the whole rectangle, which put dark triangles into the cut corners)
-        DrawChamfer(0, 0, w, h, S(22), col_frame, col_line_hi)
-
-        Text("EQUIPMENT & AMMO", "ZC_Gear_Small", pad, S(24), col_dim)
-        Text("Gear", "ZC_Gear_Title", pad, S(38), col_text)
-        surface.SetDrawColor(255, 255, 255, 60)
-        surface.DrawRect(pad, S(100), w - pad * 2, 1)
+        -- (no window box: like the radial menu, the panels float over the game)
+        Text("EQUIPMENT & AMMO", "ZC_Gear_Small", pad + S(4), S(16), col_dim)
+        Text("Gear", "ZC_Gear_Title", pad, S(30), col_text)
+        DrawRail(pad, S(100), w - pad * 2)
     end
 
     -- close button (x)
@@ -482,7 +529,8 @@ local function Open()
     close:SetSize(S(46), S(46))
     close:SetPos(W - pad - S(46), S(26))
     function close:Paint(w, h)
-        DrawChamfer(0, 0, w, h, S(8), self:IsHovered() and col_row_hi or col_row, col_line_hi)
+        self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, self:IsHovered() and 1 or 0)
+        DrawPanel(0, 0, w, h, S(8), self.sel, true)
         local m = S(9)
         surface.SetDrawColor(255, 255, 255, 255)
         surface.DrawLine(m + 4, m + 4, w - m - 4, h - m - 4)
@@ -499,29 +547,32 @@ local function Open()
     local gap = S(26)
     local colW = (W - pad * 2 - gap) / 2
 
-    local function MakeColumn(x, title)
+    local function MakeColumn(x, title, num)
         local col = vgui.Create("DPanel", menu)
         col:SetPos(x, colTop)
         col:SetSize(colW, colH)
         col.title = title
+        col.num = num
         col.rightText = ""
         function col:Paint(w, h)
             local active = self:IsHovered() or self:IsChildHovered()
-            DrawChamfer(0, 0, w, h, S(18), col_frame, active and col_line_hi or col_line)
-            Text(self.title, "ZC_Gear_Sect", S(22), S(16), col_text)
-            Text(self.rightText, "ZC_Gear_Label", w - S(22), S(21), col_dim, TEXT_ALIGN_RIGHT)
+            self.sel = Lerp(math.min(FrameTime() * 8, 1), self.sel or 0, active and 0.4 or 0)
+            DrawPanel(0, 0, w, h, S(16), self.sel)
+            Text(self.num, "ZC_Gear_Small", S(26), S(32), col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            Text(self.title, "ZC_Gear_Sect", S(26) + S(32), S(32), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            Text(self.rightText, "ZC_Gear_Label", w - S(26), S(34), col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
         end
         local scroll = vgui.Create("DScrollPanel", col)
-        scroll:SetPos(S(18), S(58))
-        scroll:SetSize(colW - S(36), colH - S(58) - S(52))
+        scroll:SetPos(S(18), S(62))
+        scroll:SetSize(colW - S(36), colH - S(62) - S(52))
         StyleScroll(scroll)
         col.scroll = scroll
         return col
     end
 
-    local equipCol = MakeColumn(pad, "EQUIPMENT")
-    local ammoCol = MakeColumn(pad + colW + gap, "AMMO")
-    ammoCol.scroll:SetTall(colH - S(58) - S(104)) -- (room for the hints and the count slider below the list)
+    local equipCol = MakeColumn(pad, "EQUIPMENT", "01")
+    local ammoCol = MakeColumn(pad + colW + gap, "AMMO", "02")
+    ammoCol.scroll:SetTall(colH - S(62) - S(104)) -- (room for the hints and the count slider below the list)
 
     -- hints
     function equipCol:PaintOver(w, h)
