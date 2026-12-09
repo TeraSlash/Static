@@ -76,26 +76,27 @@ end
 
 -- one panel, drawn like a segment of the radial menu: a dark base, a white wash that grows with `sel` (0..1, hover),
 -- a white outline with cut corners and (unless `plain`) a thin accent line just inside the top edge
-local function DrawPanel(x, y, w, h, c, sel, plain)
+local function DrawPanel(x, y, w, h, c, sel, plain, fade)
     sel = sel or 0
+    fade = fade or 1 -- (multiplies every alpha: lets a panel fade in softly)
     local th = math.max(1.5, Lerp(sel, 2.2, 3.6) * ScrH() / 1080)
     local i = math.ceil(th / 2) + 1 -- (the outline is drawn this far inside, so nothing on the very edge gets clipped)
 
     draw.NoTexture()
     local fill = Chamfer(x + i, y + i, w - i * 2, h - i * 2, c)
-    surface.SetDrawColor(0, 0, 0, 170)
+    surface.SetDrawColor(0, 0, 0, 170 * fade)
     Poly(fill)
-    surface.SetDrawColor(255, 255, 255, Lerp(sel, 12, 52))
+    surface.SetDrawColor(255, 255, 255, Lerp(sel, 12, 52) * fade)
     Poly(fill)
 
-    surface.SetDrawColor(255, 255, 255, Lerp(sel, 190, 255))
+    surface.SetDrawColor(255, 255, 255, Lerp(sel, 190, 255) * fade)
     for n = 1, #fill do
         local a, b = fill[n], fill[n % #fill + 1]
         ThickLine(a.x, a.y, b.x, b.y, th)
     end
 
     if not plain then
-        surface.SetDrawColor(255, 255, 255, Lerp(sel, 90, 230))
+        surface.SetDrawColor(255, 255, 255, Lerp(sel, 90, 230) * fade)
         local inset = S(40)
         ThickLine(x + inset, y + S(12), x + w - inset, y + S(12), math.max(1, 1.8 * ScrH() / 1080))
     end
@@ -287,7 +288,7 @@ local function AddEquipmentRow(scroll, index, item)
         local hov = self:IsHovered()
         self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, hov and 1 or 0)
         if self.sel > 0.02 then
-            DrawPanel(0, 0, w, h, S(10), self.sel, true)
+            DrawPanel(0, 0, w, h, S(10), 0.15, true, self.sel * 0.75)
         else
             surface.SetDrawColor(255, 255, 255, 36)
             surface.DrawRect(S(8), h - 1, w - S(16), 1)
@@ -352,7 +353,7 @@ local function AddAmmoRow(scroll, index, item, menu)
         local hov = self:IsHovered()
         self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, hov and 1 or 0)
         if self.sel > 0.02 then
-            DrawPanel(0, 0, w, h, S(10), self.sel, true)
+            DrawPanel(0, 0, w, h, S(10), 0.15, true, self.sel * 0.75)
         else
             surface.SetDrawColor(255, 255, 255, 36)
             surface.DrawRect(S(8), h - 1, w - S(16), 1)
@@ -555,9 +556,7 @@ local function Open()
         col.num = num
         col.rightText = ""
         function col:Paint(w, h)
-            local active = self:IsHovered() or self:IsChildHovered()
-            self.sel = Lerp(math.min(FrameTime() * 8, 1), self.sel or 0, active and 0.4 or 0)
-            DrawPanel(0, 0, w, h, S(16), self.sel)
+            DrawPanel(0, 0, w, h, S(16), 0) -- (a section does not light up when the mouse is over it, only its rows do)
             Text(self.num, "ZC_Gear_Small", S(26), S(32), col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             Text(self.title, "ZC_Gear_Sect", S(26) + S(32), S(32), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             Text(self.rightText, "ZC_Gear_Label", w - S(26), S(34), col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
