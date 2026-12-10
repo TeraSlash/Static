@@ -40,6 +40,11 @@ function hg.ParseAccessoryTune(str)
 	for i = 1, 3 do out[i] = math.Clamp(out[i], -40, 40) end
 	for i = 4, 6 do out[i] = math.Clamp(out[i], -360, 360) end
 	out[7] = math.Clamp(out[7], 0.25, 4)
+	-- ready-made for the renderer (so nothing is built every frame)
+	if Vector and Angle then
+		out.vec = Vector(out[1], -out[2], out[3])
+		out.turn = Angle(out[4], out[5], out[6])
+	end
 	tuneCache[str] = out
 	return out
 end
@@ -125,7 +130,9 @@ if CLIENT then
 
 	-- puts the chosen bodygroups on an accessory model. owner: the player (or preview model) the accessory hangs on;
 	-- the choices are read from owner.StaticAccBG (the appearance menu preview) or from the networked "AccBodygroups"
-	local function GetMap(owner, ent)
+	-- the accessory choices of a body: the appearance menu preview (owner.StaticAccBG) or the networked "AccBodygroups".
+	-- Looked up ONCE per accessory draw and handed to the functions below.
+	function hg.GetAccessoryMap(owner, ent)
 		local map = owner and owner.StaticAccBG
 		if not istable(map) then
 			if IsValid(owner) and owner.GetNetVar then map = owner:GetNetVar("AccBodygroups") end
@@ -135,35 +142,69 @@ if CLIENT then
 		return map
 	end
 
-	-- the placement tweak of an accessory (7 numbers) or nil when there is none
-	function hg.GetAccessoryTune(accessory, owner, ent)
-		local map = GetMap(owner, ent)
+	-- key strings are built once per accessory, not every frame
+	local keyCache = {}
+	local function Keys(accessory)
+		local k = keyCache[accessory]
+		if not k then
+			k = {tune = hg.AccessoryTuneKey(accessory), skin = hg.AccessorySkinKey(accessory), bg = {}}
+			keyCache[accessory] = k
+		end
+		return k
+	end
+
+	-- the placement tweak of an accessory (7 numbers + .vec / .turn) or nil when there is none
+	function hg.GetAccessoryTune(accessory, map)
 		if not map then return nil end
-		return hg.ParseAccessoryTune(map[hg.AccessoryTuneKey(accessory)])
+		return hg.ParseAccessoryTune(map[Keys(accessory).tune])
 	end
 
 	-- the skin picked in the menu (a number) or nil
-	function hg.GetAccessorySkin(accessory, owner, ent)
-		local map = GetMap(owner, ent)
-		local value = map and map[hg.AccessorySkinKey(accessory)]
+	function hg.GetAccessorySkin(accessory, map)
+		local value = map and map[Keys(accessory).skin]
 		return isstring(value) and tonumber(value) or nil
 	end
 
-	function hg.ApplyAccessoryBodygroups(model, accessory, owner, ent)
-		if not IsValid(model) then return end
+	-- puts the chosen bodygroups on an accessory model. The model's choosable groups are worked out once (and cached on the
+	-- model); after that a frame costs one table read per group, and a model without bodygroups costs one field check.
+	function hg.ApplyAccessoryBodygroups(model, accessory, map)
+		if model.StaticBGNone then return end
 
-		local map = GetMap(owner, ent)
-		if not map then return end
+		local groups = model.StaticBGGroups
+		if not groups then
+			groups = {}
+			local keys = Keys(accessory)
+			for _, bg in ipairs(model:GetBodyGroups()) do
+				if isstring(bg.name) and bg.name ~= "" and #bg.submodels >= 1 then
+					local key = keys.bg[bg.name]
+					if not key then
+						key = hg.AccessoryBodygroupKey(accessory, bg.name)
+						keys.bg[bg.name] = key
+					end
+					groups[#groups + 1] = {id = bg.id, key = key, subs = bg.submodels, default = model:GetBodygroup(bg.id)}
+				end
+			end
+			model.StaticBGGroups = groups
+			if #groups == 0 then
+				model.StaticBGNone = true
+				return
+			end
+		end
+		if not map and not model.StaticBGSet then return end
+		model.StaticBGSet = map ~= nil
 
-		for _, bg in ipairs(model:GetBodyGroups()) do
-			local want = bg.name and map[hg.AccessoryBodygroupKey(accessory, bg.name)]
-			if isstring(want) then
-				for i = 0, #bg.submodels do
-					if bg.submodels[i] == want then
-						if model:GetBodygroup(bg.id) ~= i then model:SetBodygroup(bg.id, i) end
-						break
+		for i = 1, #groups do
+			local group = groups[i]
+			local want = map and map[group.key] or nil
+			if want ~= group.want then
+				group.want = want
+				local index = group.default
+				if isstring(want) then
+					for n = 0, #group.subs do
+						if group.subs[n] == want then index = n break end
 					end
 				end
+				model:SetBodygroup(group.id, index)
 			end
 		end
 	end

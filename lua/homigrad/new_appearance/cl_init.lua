@@ -73,6 +73,8 @@ local whitelist = {
 }
 
 local islply
+local EMPTY_TABLE = {} -- (read only) stands in for a missing netvar table instead of building a new one every frame
+local tuneScratchPos = Vector(0, 0, 0)
 
 local hg_firstperson_death = { GetBool = function() return false end }
 
@@ -125,7 +127,7 @@ function RenderAccessories(ply, accessories, setup)
 
 	islply = ((ply:IsRagdoll() and hg.RagdollOwner(ply)) or ply) == (LocalPlayer():Alive() and LocalPlayer() or LocalPlayer():GetNWEntity("spect",LocalPlayer())) and GetViewEntity() == (LocalPlayer():Alive() and LocalPlayer() or LocalPlayer():GetNWEntity("spect",LocalPlayer()))
 	
-	local fountains = GetNetVar("fountains") or {}
+	local fountains = GetNetVar("fountains") or EMPTY_TABLE
 	if ent == follow and hg_firstperson_death:GetBool() and !fountains[ent] then islply = true end
 
 	if islply and IsValid(wep) and whitelist[wep:GetClass()] then
@@ -216,24 +218,40 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 	end
 
 	local model = ply.modelAccess[accessories]
-	--print(ent:GetModel(),ent)
-	local mdl = string.Split(string.sub(ent:GetModel(),1,-5),"/")[#string.Split(string.sub(ent:GetModel(),1,-5),"/")]
-	if mdl and model:GetFlexIDByName(mdl) then
-		model:SetFlexWeight(model:GetFlexIDByName(mdl),1)
+	-- the short name of the body's model, worked out when the model changes (not every frame)
+	local entModel = ent:GetModel()
+	if ent.StaticAccModelSrc ~= entModel then
+		ent.StaticAccModelSrc = entModel
+		local parts = entModel and string.Split(string.sub(entModel,1,-5),"/")
+		ent.StaticAccModelName = parts and parts[#parts] or false
 	end
-	--if model:GetFlexIDByName(ThatPlyIsFemale(ply) and "F" or "M") then
-	--	model:SetFlexWeight(model:GetFlexIDByName(ThatPlyIsFemale(ply) and "F" or "M"),1)
-	--end
-	model:SetSkin( isfunction(accessData["skin"]) and accessData["skin"](ent) or accessData["skin"] )
-	local pickedSkin = accessData.skinpick and hg.GetAccessorySkin and hg.GetAccessorySkin(accessories, ply, ent)
-	if pickedSkin and model:GetSkin() ~= pickedSkin then model:SetSkin(pickedSkin) end
-	if hg.ApplyAccessoryBodygroups then hg.ApplyAccessoryBodygroups(model, accessories, ply, ent) end
+	local mdl = ent.StaticAccModelName
+	if model.StaticFlexFor ~= mdl then
+		model.StaticFlexFor = mdl
+		model.StaticFlexID = mdl and model:GetFlexIDByName(mdl) or false
+	end
+	if model.StaticFlexID then
+		model:SetFlexWeight(model.StaticFlexID,1)
+	end
+
+	-- appearance menu choices for this accessory (tuning / skin / bodygroups), looked up once per draw
+	local accMap = hg.GetAccessoryMap and hg.GetAccessoryMap(ply, ent)
+	local tune = accMap and not accessData.bonemerge and hg.GetAccessoryTune(accessories, accMap) or nil
+
+	local skin = isfunction(accessData["skin"]) and accessData["skin"](ent) or accessData["skin"]
+	if accMap and accessData.skinpick then
+		local pickedSkin = hg.GetAccessorySkin(accessories, accMap)
+		if pickedSkin then skin = pickedSkin end
+	end
+	if model.StaticSkin ~= skin then
+		model.StaticSkin = skin
+		model:SetSkin(skin)
+	end
+	if hg.ApplyAccessoryBodygroups then hg.ApplyAccessoryBodygroups(model, accessories, accMap) end
+
 	-- scale is read every frame so the hg_acc_* placement commands show their result straight away
 	local placeScale = (accessData[fem and "fempos" or "malepos"] or {})[3] or 1
-	if not accessData.bonemerge then
-		local tuneScale = hg.GetAccessoryTune and hg.GetAccessoryTune(accessories, ply, ent)
-		if tuneScale then placeScale = placeScale * tuneScale[7] end
-	end
+	if tune then placeScale = placeScale * tune[7] end
 	if model.StaticPlaceScale ~= placeScale then model.StaticPlaceScale = placeScale model:SetModelScale(placeScale) end
 
 	if not IsValid(model) then ply.modelAccess[accessories] = nil return end
@@ -262,12 +280,19 @@ function DrawAccesories(ply, ent, accessories,accessData, islply, force, setup)
 		local addvec = ((ent:GetModel() == "models/player/group01/male_06.mdl") and ((accessData.placement == "head") or (accessData.placement == "face"))) and huy_addvec or vector_origin
 
 		local localPos, localAng = accessData[fem and "fempos" or "malepos"][1], accessData[fem and "fempos" or "malepos"][2]
-		local tune = hg.GetAccessoryTune and not accessData.bonemerge and hg.GetAccessoryTune(accessories, ply, ent)
 		if tune then
 			-- the tweak from the appearance menu tuner, on top of the placement above
-			localPos = localPos + Vector(tune[1], -tune[2], tune[3])
-			local _, tunedAng = LocalToWorld(vector_origin, Angle(tune[4], tune[5], tune[6]), vector_origin, localAng)
-			localAng = tunedAng
+			-- (the turned angle is kept on the model until the tweak or the base angle changes)
+			tuneScratchPos:Set(localPos)
+			tuneScratchPos:Add(tune.vec)
+			localPos = tuneScratchPos
+			if model.StaticTuneFor ~= tune or model.StaticTuneBase ~= localAng then
+				model.StaticTuneFor = tune
+				model.StaticTuneBase = Angle(localAng.p, localAng.y, localAng.r)
+				local _, tunedAng = LocalToWorld(vector_origin, tune.turn, vector_origin, localAng)
+				model.StaticTuneAng = tunedAng
+			end
+			localAng = model.StaticTuneAng
 		end
 		local pos, ang = LocalToWorld(localPos, localAng, bonePos, boneAng)
 		local pos = LocalToWorld(addvec, angle_zero, pos, ang)

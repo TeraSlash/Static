@@ -76,24 +76,59 @@ end
 
 -- one panel, drawn like a segment of the radial menu: a dark base, a white wash that grows with `sel` (0..1, hover),
 -- a white outline with cut corners and (unless `plain`) a thin accent line just inside the top edge
+-- The outline and fill of a panel only depend on its size (and the outline thickness), so the polygons are built once
+-- and reused every frame instead of being rebuilt for every panel on every frame.
+local panelCache, panelCacheCount = {}, 0
+
+local function Reversed(pts)
+    local rev = {}
+    for i = #pts, 1, -1 do rev[#rev + 1] = pts[i] end
+    return rev
+end
+
+local function PanelShape(x, y, w, h, c, th, i)
+    local key = x .. ":" .. y .. ":" .. w .. ":" .. h .. ":" .. c .. ":" .. th
+    local shape = panelCache[key]
+    if shape then return shape end
+
+    if panelCacheCount > 400 then panelCache, panelCacheCount = {}, 0 end
+    local fill = Chamfer(x + i, y + i, w - i * 2, h - i * 2, c)
+    shape = {fill = fill, fillRev = Reversed(fill), lines = {}}
+    for n = 1, #fill do
+        local a, b = fill[n], fill[n % #fill + 1]
+        local dx, dy = b.x - a.x, b.y - a.y
+        local len = math.sqrt(dx * dx + dy * dy)
+        if len >= 0.01 then
+            local nx, ny = -dy / len * th * 0.5, dx / len * th * 0.5
+            local quad = { { x = a.x + nx, y = a.y + ny }, { x = b.x + nx, y = b.y + ny }, { x = b.x - nx, y = b.y - ny }, { x = a.x - nx, y = a.y - ny } }
+            shape.lines[#shape.lines + 1] = quad
+            shape.lines[#shape.lines + 1] = Reversed(quad)
+        end
+    end
+    panelCache[key] = shape
+    panelCacheCount = panelCacheCount + 1
+    return shape
+end
+
 local function DrawPanel(x, y, w, h, c, sel, plain, fade)
     sel = sel or 0
     fade = fade or 1 -- (multiplies every alpha: lets a panel fade in softly)
     local th = math.max(1.5, Lerp(sel, 2.2, 3.6) * ScrH() / 1080)
+    th = math.floor(th * 8 + 0.5) / 8 -- (steps of 1/8 px: the shapes can be reused while a hover fades)
     local i = math.ceil(th / 2) + 1 -- (the outline is drawn this far inside, so nothing on the very edge gets clipped)
 
     draw.NoTexture()
-    local fill = Chamfer(x + i, y + i, w - i * 2, h - i * 2, c)
+    local shape = PanelShape(x, y, w, h, c, th, i)
     surface.SetDrawColor(0, 0, 0, 170 * fade)
-    Poly(fill)
+    surface.DrawPoly(shape.fill)
+    surface.DrawPoly(shape.fillRev)
     surface.SetDrawColor(255, 255, 255, Lerp(sel, 12, 52) * fade)
-    Poly(fill)
+    surface.DrawPoly(shape.fill)
+    surface.DrawPoly(shape.fillRev)
 
     surface.SetDrawColor(255, 255, 255, Lerp(sel, 190, 255) * fade)
-    for n = 1, #fill do
-        local a, b = fill[n], fill[n % #fill + 1]
-        ThickLine(a.x, a.y, b.x, b.y, th)
-    end
+    local lines = shape.lines
+    for n = 1, #lines do surface.DrawPoly(lines[n]) end
 
     if not plain then
         surface.SetDrawColor(255, 255, 255, Lerp(sel, 90, 230) * fade)
@@ -102,15 +137,36 @@ local function DrawPanel(x, y, w, h, c, sel, plain, fade)
     end
 end
 
+-- (results are remembered: a cut-down name used to be measured letter by letter on every frame)
+local fitCache = {}
 local function FitText(text, font, maxW)
     text = tostring(text or "")
+    local byFont = fitCache[font]
+    if not byFont then byFont = {} fitCache[font] = byFont end
+    local byWidth = byFont[maxW]
+    if not byWidth then byWidth = {n = 0, map = {}} byFont[maxW] = byWidth end
+    local hit = byWidth.map[text]
+    if hit then return hit end
+
+    local shown = text
     surface.SetFont(font)
-    if surface.GetTextSize(text) <= maxW then return text end
-    while #text > 1 and surface.GetTextSize(text .. "...") > maxW do
-        text = string.sub(text, 1, #text - 1)
+    if surface.GetTextSize(shown) > maxW then
+        while #shown > 1 and surface.GetTextSize(shown .. "...") > maxW do
+            shown = string.sub(shown, 1, #shown - 1)
+        end
+        shown = shown .. "..."
     end
-    return text .. "..."
+    if byWidth.n >= 300 then byWidth.map, byWidth.n = {}, 0 end
+    byWidth.map[text] = shown
+    byWidth.n = byWidth.n + 1
+    return shown
 end
+
+-- sizes / fonts change with the screen size: forget what was measured and built
+hook.Add("OnScreenSizeChanged", "Static_GearCaches", function()
+    fitCache = {}
+    panelCache, panelCacheCount = {}, 0
+end)
 
 local function Text(str, font, x, y, color, ax, ay)
     draw.SimpleText(str, font, x, y, color, ax or TEXT_ALIGN_LEFT, ay or TEXT_ALIGN_TOP)
