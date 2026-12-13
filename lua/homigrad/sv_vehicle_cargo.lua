@@ -51,14 +51,25 @@ local function IsVehicleEnt(ent)
 	return false
 end
 
-local function NeverClass(ent)
-	local class = ent:GetClass()
+local neverCache = {}   -- [class] = true / false (worked out once per class)
+
+local function NeverClassName(class)
 	if neverFreeze[class] then return true end
 	if class:sub(1, 4) == "lvs_" or class:sub(1, 6) == "glide_" or class:sub(1, 11) == "prop_vehicle" then return true end
 	if class:sub(1, 5) == "func_" or class:sub(1, 5) == "info_" or class:sub(1, 3) == "env_" then return true end
 	if class:sub(1, 22) == "gmod_sent_vehicle_fphy" then return true end
 
 	return false
+end
+
+local function NeverClass(class)
+	local v = neverCache[class]
+	if v == nil then
+		v = NeverClassName(class)
+		neverCache[class] = v
+	end
+
+	return v
 end
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -190,11 +201,39 @@ local function RegisterVehicle(ent)
 	if IsVehicleEnt(ent) then vehicles[ent] = true end
 end
 
+-- new entities wait in a list and are looked at by the next scans once they have existed for a moment (their vehicle fields
+-- are not set yet when they are created) - cheaper than one timer per entity
+local newEnts, newTimes, newCount = {}, {}, 0
+
 hook.Add("OnEntityCreated", "HG_VehicleCargo_Track", function(ent)
-	timer.Simple(0.2, function()
-		if IsValid(ent) then RegisterVehicle(ent) end
-	end)
+	newCount = newCount + 1
+	newEnts[newCount] = ent
+	newTimes[newCount] = CurTime()
 end)
+
+-- (entities are in creation order, so the old enough ones are always at the front)
+local function FlushNewEnts(now)
+	if newCount == 0 then return end
+
+	local i = 1
+	while i <= newCount and now - newTimes[i] >= 0.2 do
+		local ent = newEnts[i]
+		if IsValid(ent) then RegisterVehicle(ent) end
+		i = i + 1
+	end
+
+	if i == 1 then return end
+
+	local n = 0
+	for j = i, newCount do
+		n = n + 1
+		newEnts[n], newTimes[n] = newEnts[j], newTimes[j]
+	end
+	for j = n + 1, newCount do
+		newEnts[j], newTimes[j] = nil, nil
+	end
+	newCount = n
+end
 
 local function RescanVehicles()
 	for _, ent in ipairs(ents.GetAll()) do
@@ -211,38 +250,53 @@ local function Inside(veh, ent, mins, maxs)
 	return lp.x > mins.x and lp.x < maxs.x and lp.y > mins.y and lp.y < maxs.y and lp.z > mins.z and lp.z < maxs.z
 end
 
-local function CanFreeze(ent, veh, heldSet, vehVel, now, allowRagdolls, fakeRagdolls)
-	if not IsValid(ent) or ent == veh then return false end
+local function CanFreeze(ent, veh, vehRadius, mins, maxs, heldSet, vehVel, now, allowRagdolls, fakeRagdolls)
+	if ent == veh or not IsValid(ent) then return false end
+
+	local class = ent:GetClass()
+	if NeverClass(class) then return false end
 	if (ent.hgVehNoFreezeUntil or 0) > now then return false end
+
+	local phys = ent:GetPhysicsObject()
+	if not IsValid(phys) or not phys:IsMotionEnabled() then return false end
+
+	-- (cheap checks above, the position test, then the rest)
+	if not Inside(veh, ent, mins, maxs) then return false end
+
 	if ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or ent:IsVehicle() or ent.LVS then return false end
-	if NeverClass(ent) then return false end
 	if IsValid(ent:GetParent()) then return false end
 	if heldSet[ent] or ent:IsPlayerHolding() then return false end
 	if ent:IsWeapon() and IsValid(ent:GetOwner()) then return false end
 
-	local isRagdoll = ent:GetClass() == "prop_ragdoll"
-	if isRagdoll and (not allowRagdolls or fakeRagdolls[ent]) then return false end
-
-	local phys = ent:GetPhysicsObject()
-	if not IsValid(phys) or not phys:IsMotionEnabled() then return false end
-	if constraint.HasConstraints(ent) then return false end
+	if class == "prop_ragdoll" and (not allowRagdolls or fakeRagdolls[ent]) then return false end
 
 	-- something big (another vehicle, a trailer) is not cargo
-	if ent:BoundingRadius() > veh:BoundingRadius() * 0.6 then return false end
+	if ent:BoundingRadius() > vehRadius * 0.6 then return false end
 
 	if (phys:GetVelocity() - vehVel):Length() > MAX_REL_SPEED then return false end
+
+	if constraint.HasConstraints(ent) then return false end
 
 	return true
 end
 
 local function Scan()
+	local now = CurTime()
+	FlushNewEnts(now)   -- (also while the option is off, so the list never grows)
+
 	if not cv_on:GetBool() then
 		if next(pending) then pending = {} end
 
 		return
 	end
 
-	local now = CurTime()
+	-- no vehicles on the map: nothing to do
+	if next(vehicles) == nil then
+		if next(pending) then pending = {} end
+
+		return
+	end
+
 	local delay = cv_delay:GetFloat()
 	local allowRagdolls = cv_ragdolls:GetBool()
 
@@ -265,13 +319,13 @@ local function Scan()
 
 		local mins, maxs = veh:OBBMins(), veh:OBBMaxs()
 		local vehVel = veh:GetVelocity()
+		local vehRadius = veh:BoundingRadius()
 		local count = 0
 
-		for _, ent in ipairs(ents.FindInSphere(veh:WorldSpaceCenter(), veh:BoundingRadius() + 16)) do
+		for _, ent in ipairs(ents.FindInSphere(veh:WorldSpaceCenter(), vehRadius + 16)) do
 			if count >= MAX_PER_VEHICLE then break end
 			if frozen[ent] then continue end
-			if not CanFreeze(ent, veh, heldSet, vehVel, now, allowRagdolls, fakeRagdolls) then continue end
-			if not Inside(veh, ent, mins, maxs) then continue end
+			if not CanFreeze(ent, veh, vehRadius, mins, maxs, heldSet, vehVel, now, allowRagdolls, fakeRagdolls) then continue end
 
 			count = count + 1
 			seen[ent] = true

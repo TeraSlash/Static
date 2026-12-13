@@ -56,6 +56,10 @@ local POP_DECAY = 3.5  -- how fast the wobble settles (higher = settles faster)
 local POS_MUL = 0.35   -- how much the gun also slides sideways / up and down, in units per degree
 
 local TAU = math.pi * 2
+local EMPTY = {}
+-- the weapon base only reads these (it Add()s them into its own angle / vector), so one pair is reused instead of two new
+-- objects every frame
+local outAng, outVec = Angle(), Vector()
 local amp = 0          -- smoothed idle amplitude (fades in / out so the sway never snaps)
 local pop = 0          -- wobble left over from recent shots
 local lastTime = 0
@@ -77,15 +81,11 @@ local function PopWave(t)
            math.sin(t * TAU * 1.7 + 1.9) * 0.8 + math.sin(t * TAU * 2.9 + 0.3) * 0.4
 end
 
-local function Target(ply, wep)
-    local mul = hg_sway_mul:GetFloat()
-    if mul <= 0 then return 0, 0 end
-    if not IsValid(ply) or not ply:Alive() or IsValid(ply.FakeRagdoll) then return 0, 0 end
-
-    local zoomed = isfunction(wep.IsZoom) and wep:IsZoom()
+-- how unsteady the gun is right now (1 = normal; lower when steady, higher when running / tired / hurt)
+local function SwayFactor(ply, wep)
     local target = 1
 
-    local org = ply.organism or {}
+    local org = ply.organism or EMPTY
     -- steadier
     if org.holdingbreath then target = target * 0.15 end
     if isfunction(wep.IsResting) and wep:IsResting() then target = target * 0.2 end
@@ -95,6 +95,16 @@ local function Target(ply, wep)
     local stamina = istable(org.stamina) and tonumber(org.stamina[1]) or 180
     target = target * (1 + (1 - math.Clamp(stamina / 180, 0, 1)) * 1.2)
     target = target * (1 + math.Clamp((tonumber(org.larm) or 0) + (tonumber(org.rarm) or 0), 0, 2) * 0.5)
+    return target
+end
+
+local function Target(ply, wep)
+    local mul = hg_sway_mul:GetFloat()
+    if mul <= 0 then return 0, 0 end
+    if not IsValid(ply) or not ply:Alive() or IsValid(ply.FakeRagdoll) then return 0, 0 end
+
+    local zoomed = isfunction(wep.IsZoom) and wep:IsZoom()
+    local target = SwayFactor(ply, wep)
     -- returns (idle amplitude, amplitude of one shot's wobble)
     return target * (zoomed and AMP_ADS or AMP_HIP) * mul, target * (zoomed and POP_ADS or (IsPistol(wep) and POP_HIP_PISTOL or POP_HIP)) * mul
 end
@@ -149,7 +159,9 @@ local function OldGunSway(wep)
     local pp, py = PopWave(now)
     p = p * amp + pp * pop * popAmp
     y = y * amp + py * pop * popAmp
-    return Angle(p, y, y * 0.25), Vector(0, y * POS_MUL, p * POS_MUL)
+    outAng:SetUnpacked(p, y, y * 0.25)
+    outVec:SetUnpacked(0, y * POS_MUL, p * POS_MUL)
+    return outAng, outVec
 end
 
 
@@ -183,7 +195,7 @@ local ns = {
     amp = 0, lastTime = 0,
     lagP = 0, lagY = 0, lagVP = 0, lagVY = 0, fP = 0, fY = 0,
     kP = 0, kY = 0, kR = 0, kB = 0, kU = 0, kVP = 0, kVY = 0, kVR = 0, kVB = 0, kVU = 0,
-    lastWep = nil, lastShot = nil, eyeP = nil, eyeY = nil, zoomed = false,
+    lastWep = nil, lastShot = nil, eyeP = nil, eyeY = nil, zoomed = false, active = false,
 }
 
 local function Spring(x, v, w, z, dt)
@@ -274,29 +286,34 @@ local function NewGunSway(wep)
 
         -- passive drift amplitude (fades in / out)
         local idle = 0
-        if alive then
-            idle = Target(ply, wep) -- (the first value is the idle amplitude of the old style; rescaled below)
-            idle = idle * ((zoomed and NEW_AMP_ADS or NEW_AMP_HIP) / (zoomed and AMP_ADS or AMP_HIP))
+        if alive and mul > 0 then
+            idle = SwayFactor(ply, wep) * (zoomed and NEW_AMP_ADS or NEW_AMP_HIP) * mul
         end
         ns.amp = Lerp(math.Clamp(dt * 4, 0, 1), ns.amp, idle)
+
+        -- the final offsets are worked out once per frame (the base may ask more than once)
+        ns.active = ns.amp >= 0.0001 or math.abs(ns.lagP) + math.abs(ns.lagY) + math.abs(ns.kP) + math.abs(ns.kR) + math.abs(ns.kB) + math.abs(ns.kU) >= 0.002
+        if ns.active then
+            local p, y = Wave(now)
+            p, y = p * ns.amp, y * ns.amp
+            -- soft limit (eases into the maximum instead of hitting a wall)
+            local lmax = (zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(mul, 1)
+            local lagP = lmax * math.tanh(ns.lagP / lmax)
+            local lagY = lmax * math.tanh(ns.lagY / lmax)
+            local pitch = p + lagP + ns.kP   -- + = muzzle down, - = muzzle up
+            local yaw = y + lagY + ns.kY     -- + = muzzle to the left
+            local roll = y * 0.25 - lagY * 0.15 + ns.kR  -- banks a little into a turn
+            -- NOTE: the weapon base applies AdditionalAng2 / AdditionalPos2 in a frame that is rolled 90 degrees, so the slots are
+            --   Ang2: [1] = sideways (+ = muzzle left), [2] = up/down (+ = muzzle UP), [3] = roll
+            --   Pos2: [1] = forward/back, [2] = up/down (+ = up), [3] = sideways (+ = right)
+            -- (the base's own recoil and walk bob use them the same way)
+            outAng:SetUnpacked(yaw, -pitch, roll)
+            outVec:SetUnpacked(ns.kB, -(p + lagP) * NEW_POS_MUL + ns.kU, -(y + lagY) * NEW_POS_MUL)
+        end
     end
 
-    if ns.amp < 0.0001 and math.abs(ns.lagP) + math.abs(ns.lagY) + math.abs(ns.kP) + math.abs(ns.kR) + math.abs(ns.kB) + math.abs(ns.kU) < 0.002 then return end
-
-    local p, y = Wave(now)
-    p, y = p * ns.amp, y * ns.amp
-    -- soft limit (eases into the maximum instead of hitting a wall)
-    local lmax = (ns.zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(hg_sway_mul:GetFloat(), 1)
-    local lagP = lmax * math.tanh(ns.lagP / lmax)
-    local lagY = lmax * math.tanh(ns.lagY / lmax)
-    local pitch = p + lagP + ns.kP   -- + = muzzle down, - = muzzle up
-    local yaw = y + lagY + ns.kY     -- + = muzzle to the left
-    local roll = y * 0.25 - lagY * 0.15 + ns.kR  -- banks a little into a turn
-    -- NOTE: the weapon base applies AdditionalAng2 / AdditionalPos2 in a frame that is rolled 90 degrees, so the slots are
-    --   Ang2: [1] = sideways (+ = muzzle left), [2] = up/down (+ = muzzle UP), [3] = roll
-    --   Pos2: [1] = forward/back, [2] = up/down (+ = up), [3] = sideways (+ = right)
-    -- (the base's own recoil and walk bob use them the same way)
-    return Angle(yaw, -pitch, roll), Vector(ns.kB, -(p + lagP) * NEW_POS_MUL + ns.kU, -(y + lagY) * NEW_POS_MUL)
+    if not ns.active then return end
+    return outAng, outVec
 end
 
 -- the weapon base asks this: returns an angle offset and a position offset for the gun (or nothing)

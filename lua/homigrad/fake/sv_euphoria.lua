@@ -60,7 +60,8 @@ local function Reach(phys, toward, speed, k)
 	local dist = delta:Length()
 	if dist < 1 then return end
 
-	local want = delta / dist * math.min(dist * 9, speed)
+	delta:Mul(math.min(dist * 9, speed) / dist)
+	local want = delta
 	phys:SetVelocity(LerpVector(k, phys:GetVelocity(), want))
 end
 
@@ -125,6 +126,10 @@ end)
 
 local traceData = { mask = MASK_SOLID_BRUSHONLY }
 local trace = {}
+local traceFilter = {}   -- reused (the trace only needs the two entities to skip)
+local EMPTY = {}
+local OFF_KNEE, OFF_THIGH, OFF_HEAD, OFF_HAND = Vector(0, 0, 4), Vector(0, 0, -6), Vector(0, 0, 9), Vector(0, 0, 6)
+local SIDE_Y = Vector(0, 1, 0)
 
 -- falling towards something: reach out for it, or cover the head when about to land on it
 local function Brace(rag, owner, pelvis, strength, k)
@@ -135,7 +140,8 @@ local function Brace(rag, owner, pelvis, strength, k)
 	local pos = pelvis:GetPos()
 	traceData.start = pos
 	traceData.endpos = pos + vel * 0.3
-	traceData.filter = { rag, owner }
+	traceFilter[1], traceFilter[2] = rag, owner
+	traceData.filter = traceFilter
 	traceData.output = trace
 	util.TraceLine(traceData)
 	if not trace.Hit or trace.HitSky then return false end
@@ -160,7 +166,7 @@ local function Brace(rag, owner, pelvis, strength, k)
 
 	-- otherwise hands out to the surface, one either side
 	local side = normal:Cross(vel:GetNormalized())
-	if side:LengthSqr() < 0.01 then side = Vector(0, 1, 0) end
+	if side:LengthSqr() < 0.01 then side = Vector(SIDE_Y) end
 	side:Normalize()
 
 	local contact = hitPos + normal * 2
@@ -189,14 +195,15 @@ local function DoFlinch(rag, now, strength, k)
 
 	-- knees up towards the chest, head down onto it
 	local up = chest + (pelvis:GetPos() - chest) * 0.35
-	Reach(GetPhys(rag, L_CALF), up + Vector(0, 0, 4), 190 * power, k)
-	Reach(GetPhys(rag, R_CALF), up + Vector(0, 0, 4), 190 * power, k)
-	Reach(GetPhys(rag, L_THIGH), chest + Vector(0, 0, -6), 120 * power, k * 0.8)
-	Reach(GetPhys(rag, R_THIGH), chest + Vector(0, 0, -6), 120 * power, k * 0.8)
+	local kneeTo, thighTo = up + OFF_KNEE, chest + OFF_THIGH
+	Reach(GetPhys(rag, L_CALF), kneeTo, 190 * power, k)
+	Reach(GetPhys(rag, R_CALF), kneeTo, 190 * power, k)
+	Reach(GetPhys(rag, L_THIGH), thighTo, 120 * power, k * 0.8)
+	Reach(GetPhys(rag, R_THIGH), thighTo, 120 * power, k * 0.8)
 
 	local head = GetPhys(rag, HEAD)
 	if IsValid(head) then
-		Reach(head, chest + Vector(0, 0, 9), 90 * power, k * 0.6)
+		Reach(head, chest + OFF_HEAD, 90 * power, k * 0.6)
 	end
 
 	-- hands go to where it hurts (the nearer hand, or both for a hit near the middle of the body)
@@ -210,8 +217,9 @@ local function DoFlinch(rag, now, strength, k)
 			Reach(dl < dr and rHand or lHand, wound, 200 * power, k)
 		end
 	else
-		Reach(lHand, chest + Vector(0, 0, 6), 170 * power, k)
-		Reach(rHand, chest + Vector(0, 0, 6), 170 * power, k)
+		local handTo = chest + OFF_HAND
+		Reach(lHand, handTo, 170 * power, k)
+		Reach(rHand, handTo, 170 * power, k)
 	end
 
 	-- a small jerk away from the hit
@@ -277,7 +285,7 @@ hook.Add("Think", "HG_Euphoria", function()
 	local k = 1 - math.exp(-9 * TICK * math.max(strength, 0.5))
 
 	-- conscious players that are on the floor as ragdolls
-	for ply, rag in pairs(hg.ragdollFake or {}) do
+	for ply, rag in pairs(hg.ragdollFake or EMPTY) do
 		if not IsValid(ply) or not IsValid(rag) or ply.FakeRagdoll ~= rag then continue end
 		if not ply:Alive() then continue end
 

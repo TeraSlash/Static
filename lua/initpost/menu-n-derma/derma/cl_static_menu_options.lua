@@ -672,20 +672,27 @@ function SettingsRefreshContent()
                 K.SkinEntry(entry)
                 entry:SetNumeric(true)
                 entry:SetText(tostring(current()))
+                local lastShown = current()
                 function entry:OnEnter()
                     local value = tonumber(self:GetValue())
                     if value then RunConsoleCommand(convar:GetName(), tostring(math.Round(value, decimals))) end
                 end
                 function entry:OnLoseFocus()
                     self:OnEnter()
+                    lastShown = nil   -- show the real value again (it may have been clamped)
                     hook.Call("OnTextEntryLoseFocus", nil, self)
                 end
                 local oldThink = entry.Think
                 function entry:Think()
                     if oldThink then oldThink(self) end
                     if not self:HasFocus() then
-                        local text = tostring(current())
-                        if self:GetText() ~= text then self:SetText(text) end
+                        -- only touch the text when the value actually changed (this runs every frame for every number row)
+                        local value = current()
+                        if value ~= lastShown then
+                            lastShown = value
+                            local text = tostring(value)
+                            if self:GetText() ~= text then self:SetText(text) end
+                        end
                     end
                 end
 
