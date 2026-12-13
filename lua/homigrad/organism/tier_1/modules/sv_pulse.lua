@@ -129,7 +129,7 @@ module[2] = function(owner, org, timeValue)
 	local runnin_or_exhausted = org.analgesia < 1 and (org.stamina.sub > 0 or org.stamina[1] < (org.stamina.max * 0.66))
 	org.heartbeat = math.Approach(org.heartbeat, math.max(heartbeat - 10, runnin_or_exhausted and ((1 - math.min(1, org.stamina[1] / (org.stamina.max * 1))) * 110 + 90) or 60), !runnin_or_exhausted and timeValue * 2 or timeValue * 15)
 	
-	heartbeat = heartbeat + (owner.suiciding and 50 or 0)
+	heartbeat = heartbeat + ((owner.suiciding and not (owner.GetNWBool and owner:GetNWBool("StaticInstantSuicide", false))) and 50 or 0)
 	heartbeat = heartbeat + 40 * math.max(0, org.fear)
 	heartbeat = heartbeat + math.Clamp(org.shock, 0, 40)
 	heartbeat = heartbeat + math.Clamp(org.pain, 40, 80) - 40

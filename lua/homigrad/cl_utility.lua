@@ -753,7 +753,7 @@ players : 1 humans, 0 bots (20 max)
 				ent.Blinking = cachedLerp(FrameTime() * 5,ent.Blinking or 0,1)
 			end
 
-			if ply.suiciding then
+			if ply.suiciding and not ply:GetNWBool("StaticInstantSuicide", false) then
 				ent.Blinking = 1
 			end
 			

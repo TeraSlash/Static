@@ -256,7 +256,7 @@ function SWEP:PosAngChanges(ply, desiredPos, desiredAng, bNoAdditional, closeani
 	veccopy.z = z or 0
 
 	local willsuicide = ply:GetNWFloat("willsuicide", 0)
-	if ply.suiciding then--willsuicide > 0 then
+	if ply.suiciding and not ply:GetNWBool("StaticInstantSuicide", false) then--willsuicide > 0 then
 		local amt = 0.05 * math.Clamp(((ply.organism and ply.organism.heartbeat or 70) - 70) / 50, 0, 1)
 		if willsuicide > 0 then
 			amt = amt * (1 - math.max((willsuicide - CurTime()) / 5, 0))
