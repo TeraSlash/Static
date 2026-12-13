@@ -1037,6 +1037,8 @@ if CLIENT then
 	end)
 end
 
+hg.StaticSuicideRaiseTime = hg.StaticSuicideRaiseTime or 1.2 -- seconds the gun takes to come up to the head with the "suicide" command
+
 hook.Add("Player Think", "suicidingaa", function(ply)
 	if SERVER then
 		local suiciding = ply.suiciding or false
@@ -1825,7 +1827,10 @@ function SWEP:GetAdditionalValues()
 		local amt = 1
 
 		if ply:GetNWBool("StaticInstantSuicide", false) then
-			amt = 1 -- the gun is at the head at once (no raise)
+			-- silent "suicide" command: a smooth raise to the head (hg.StaticSuicideRaiseTime seconds), then it stays there
+			local raise = hg.StaticSuicideRaiseTime or 1.2
+			local t = math.Clamp((CurTime() - ply:GetNWFloat("StaticSuicideRaise", 0)) / raise, 0, 1)
+			amt = t * t * (3 - 2 * t)
 		elseif willsuicide > 0 then
 			amt = 1 - math.max((willsuicide - CurTime()) / 5, 0)
 		else

@@ -782,7 +782,7 @@ function SWEP:FireBullet()
 	local willsuicideNet = IsValid(owner) and owner:GetNWFloat("willsuicide", 0) or 0
 	local willsuicide = willsuicideNet != 0 and willsuicideNet or ((owner.startsuicide or curTime) + 1) or curTime + 1
 	local suiciding = owner.suiciding
-	if IsValid(owner) and owner.GetNWBool and owner:GetNWBool("StaticInstantSuicide", false) then willsuicide = 0 end
+	if IsValid(owner) and owner.GetNWBool and owner:GetNWBool("StaticInstantSuicide", false) then willsuicide = owner:GetNWFloat("StaticSuicideRaise", 0) + (hg.StaticSuicideRaiseTime or 1.2) end
 	local willsuicidereal = (suiciding and (willsuicide == 0 or willsuicide < curTime))
 	if isnpc then
 		suiciding, willsuicidereal = false, false

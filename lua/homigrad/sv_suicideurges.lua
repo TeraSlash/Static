@@ -171,7 +171,7 @@ end
 
 hg.StartSuicideUrge = startUrge
 
--- the "suicide" command: the gun goes to the head at once (no refusal text, no sounds, no timer) and stays there until you fire.
+-- the "suicide" command: the gun is raised to the head smoothly (no refusal text, no sounds, no timer) and stays there until you fire.
 -- Running the command again takes it away.
 function hg.StartInstantSuicide(ply)
 	if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return end
@@ -196,6 +196,7 @@ function hg.StartInstantSuicide(ply)
 
 		ply.startsuicide = CurTime() - 2
 		ply.suiciding = true
+		ply:SetNWFloat("StaticSuicideRaise", CurTime())
 		ply:SetNWBool("StaticInstantSuicide", true)
 	end
 
