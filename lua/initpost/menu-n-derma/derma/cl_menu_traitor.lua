@@ -574,836 +574,1098 @@ for roleId in pairs(RoleConfigs) do
     SaveLoadout(roleId)
 end
 
-local function CloseToMainMenu(panel)
-    if not IsValid(panel) then return end
+-- ===========================================================================
+-- Loadout screen (docked page of the main menu)
+-- Same layout for every role: role tabs on top, category tabs, item cards, attachments, item info,
+-- the figure + "your loadout" list on the right and the preset controls at the bottom.
+-- The data side (configs, saving, conflicts, points) is the code above and did not change.
+-- ===========================================================================
+hg.UIKit = hg.UIKit or {}
+local K = hg.UIKit
+-- the palette lives in the kit; read it lazily so the load order does not matter
+local c = setmetatable({}, {__index = function(_, key) return K.c[key] end})
 
-    local luaMenu = panel:GetParent()
-    panel:AlphaTo(0, 0.2, 0, function()
-        if IsValid(panel) then
-            panel:Remove()
-        end
-    end)
-
-    if not IsValid(luaMenu) then
-        return
-    end
-
-    for _, child in ipairs(luaMenu:GetChildren()) do
-        if child ~= panel then
-            child:SetVisible(true)
-            child:AlphaTo(255, 0.2, 0)
-        end
-    end
-
-    if luaMenu.panelparrent then
-        luaMenu.panelparrent = vgui.Create("DPanel", luaMenu)
-        luaMenu.panelparrent:SetPos(0, 0)
-        luaMenu.panelparrent:SetSize(ScrW(), ScrH())
-        luaMenu.panelparrent:MoveToFront()
-        luaMenu.panelparrent:SetMouseInputEnabled(false)
-        luaMenu.panelparrent.Paint = function() end
-    end
-
-    if luaMenu.ResetCurrentPanel then
-        luaMenu:ResetCurrentPanel()
-    end
+local function U(n)
+    return math.floor(n * ScrH() / 1080 + 0.5)
 end
 
-local function OpenRoleEditor(parentPanel, roleId, returnPanel)
-    local host = IsValid(parentPanel:GetParent()) and parentPanel:GetParent() or parentPanel
-    local editorPanel = vgui.Create("DPanel", host)
-    editorPanel:SetPos(0, 0)
-    editorPanel:SetSize(ScrW(), ScrH())
-    editorPanel:MoveToFront()
-    editorPanel.ReturnToPanel = returnPanel
-    returnPanel:SetVisible(false)
-    returnPanel:SetAlpha(0)
-    editorPanel:SetMouseInputEnabled(true)
-
-    local config = RoleConfigs[roleId]
-    local state = RoleState[roleId]
-
-    editorPanel:SetAlpha(0)
-    editorPanel.Paint = function(self, w, h)
-        if hg.DrawBlur then
-            hg.DrawBlur(self, 5)
-        end
-        draw.RoundedBox(0, 0, 0, w, h, clr_verygray)
-        surface.SetDrawColor(menu_gradient_right)
-        surface.SetMaterial(tex_gradient_r)
-        surface.DrawTexturedRect(0, 0, w, h)
-        surface.SetDrawColor(clr_verygray)
-        surface.SetMaterial(tex_gradient_l)
-        surface.DrawTexturedRect(0, 0, w, h)
-        surface.SetDrawColor(clr_1)
-        surface.SetMaterial(tex_gradient_d)
-        surface.DrawTexturedRect(0, 0, w, h)
+local function CreateLoadoutFonts()
+    local function make(name, size, weight)
+        surface.CreateFont(name, {font = "Arial", size = U(size), weight = weight, antialias = true, extended = true})
     end
-    editorPanel:AlphaTo(255, 0.15, 0)
+    make("ZC_LO_Name", 17, 700)
+    make("ZC_LO_Pts", 24, 700)
+    make("ZC_LO_Tiny", 12, 700)
+    make("ZC_LO_Body", 17, 500)
+end
+hook.Add("OnScreenSizeChanged", "ZCity_Loadout_Fonts2", CreateLoadoutFonts)
+CreateLoadoutFonts()
 
-    local sw, sh = ScrW(), ScrH()
-    local sidebarWidth = math.floor(sw / 3.6)
-    local sidebar = vgui.Create("DPanel", editorPanel)
-    sidebar:SetSize(sidebarWidth, sh)
-    sidebar:SetPos(-sidebarWidth, 0)
-    sidebar.TargetX = 0
-    sidebar.Think = function(self)
-        local curX, curY = self:GetPos()
-        if math.abs(curX - self.TargetX) > 0.5 then
-            self:SetPos(Lerp(FrameTime() * 8, curX, self.TargetX), curY)
-        else
-            self:SetPos(self.TargetX, curY)
-        end
-    end
-    sidebar.Paint = function(self, w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(10, 10, 15, 120))
-        surface.SetDrawColor(color_whitey.r, color_whitey.g, color_whitey.b, 90)
-        surface.DrawRect(w - MenuUnit(1), 0, MenuUnit(1), h)
+local ROLE_TABS = {
+    {id = "traits", label = "TRAITS"},
+    {id = "hero", label = "HERO"},
+    {id = "traitor", label = "TRAITOR"},
+}
+
+local CATEGORY_ORDER = {"skillset", "primary", "sidearm", "melee", "thrown", "medical", "poison", "armor", "utility"}
+local CATEGORY_NAME = {
+    skillset = "SKILLSET", primary = "PRIMARY", sidearm = "SIDEARM", melee = "MELEE", thrown = "THROWN",
+    medical = "MEDICAL", poison = "POISON", armor = "ARMOR", utility = "UTILITY",
+}
+
+local ITEM_CATEGORY = {
+    weapon_px4beretta = "sidearm", weapon_glock17 = "sidearm", weapon_hk_usp = "sidearm",
+    weapon_revolverm500 = "sidearm", weapon_p22 = "sidearm", weapon_taser = "sidearm",
+    weapon_remington870 = "primary", weapon_remington870_long = "primary", weapon_remington870_sawed_off = "primary",
+    weapon_kar98 = "primary", weapon_vpo209 = "primary", weapon_vpo136 = "primary", weapon_mosin = "primary",
+    weapon_buck200knife = "melee", weapon_sogknife = "melee",
+    weapon_hg_rgd_tpik = "thrown", weapon_hg_shuriken = "thrown", weapon_hg_smokenade_tpik = "thrown", weapon_traitor_ied = "thrown",
+    weapon_adrenaline = "medical",
+    weapon_traitor_poison1 = "poison", weapon_traitor_poison2 = "poison", weapon_traitor_poison3 = "poison",
+    weapon_traitor_poison4 = "poison", weapon_traitor_poison_consumable = "poison",
+}
+
+local function GetItemCategory(id)
+    if IsArmorItem(id) then return "armor" end
+    if ITEM_CATEGORY[id] then return ITEM_CATEGORY[id] end
+    local lower = string.lower(id)
+    if string.find(lower, "knife", 1, true) then return "melee" end
+    if string.find(lower, "nade", 1, true) or string.find(lower, "grenade", 1, true) then return "thrown" end
+    if string.find(lower, "poison", 1, true) then return "poison" end
+    return "utility"
+end
+
+local function SortedByCostUp(ids, source)
+    table.sort(ids, function(a, b)
+        local ia, ib = source[a], source[b]
+        if ia.cost == ib.cost then return ia.name < ib.name end
+        return ia.cost < ib.cost
+    end)
+    return ids
+end
+
+-- list of {key, ids} for one role, in a fixed order; empty categories are left out
+local function GetCategories(config)
+    if config.categories then return config.categories end
+
+    local byKey = {}
+    for id in pairs(config.items) do
+        local key = GetItemCategory(id)
+        byKey[key] = byKey[key] or {}
+        table.insert(byKey[key], id)
     end
 
-    local sidebarHeader = vgui.Create("DPanel", sidebar)
-    sidebarHeader:Dock(TOP)
-    sidebarHeader:SetTall(MenuUnit(TRAITOR_HEADER_HEIGHT))
-    sidebarHeader.Paint = function(self, w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(15, 15, 20, 120))
-        surface.SetDrawColor(color_whitey.r, color_whitey.g, color_whitey.b, 140)
-        surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
+    local list = {}
+    if config.skillsets and next(config.skillsets) then
+        local ids = {}
+        for id in pairs(config.skillsets) do table.insert(ids, id) end
+        table.insert(list, {key = "skillset", ids = SortedByCostUp(ids, config.skillsets), isSkill = true})
     end
-
-    local sidebarHeaderTitle = vgui.Create("DLabel", sidebarHeader)
-    sidebarHeaderTitle:SetPos(MenuUnit(15), MenuUnit(18))
-    sidebarHeaderTitle:SetFont("ZCity_Menu_Settings_Small")
-    sidebarHeaderTitle:SetTextColor(color_whitey)
-    sidebarHeaderTitle:SetText(config.title)
-    sidebarHeaderTitle:SizeToContents()
-    sidebarHeaderTitle.OpenTime = CurTime()
-    sidebarHeaderTitle.TargetText = config.title
-    function sidebarHeaderTitle:Think()
-        local elapsed = CurTime() - (self.OpenTime or CurTime())
-        local charsToShow = math.floor(elapsed * 1000)
-        local target = self.TargetText or ""
-        local len = #target
-        if charsToShow > len then charsToShow = len end
-        if self.TypewriterTarget ~= target then
-            self.TypewriterTarget = target
-            self.LastTypewriterChars = 0
-        end
-        if charsToShow > 0 and charsToShow > (self.LastTypewriterChars or 0) then
-            PlayTypewriterSound()
-        end
-        self.LastTypewriterChars = charsToShow
-        local ntxt = ""
-        for i = 1, len do
-            if i <= charsToShow then
-                ntxt = ntxt .. target:sub(i, i)
-            else
-                ntxt = ntxt .. "#"
-            end
-        end
-        if self:GetText() ~= ntxt then
-            self:SetText(ntxt)
-            self:SizeToContents()
+    for _, key in ipairs(CATEGORY_ORDER) do
+        if byKey[key] then
+            table.insert(list, {key = key, ids = SortedByCostUp(byKey[key], config.items)})
         end
     end
 
-    local backBtn = vgui.Create("DLabel", sidebar)
-    backBtn:Dock(BOTTOM)
-    backBtn:DockMargin(MenuUnit(15), MenuUnit(2), 0, MenuUnit(20))
-    backBtn:SetFont("ZCity_Menu_Settings_Small")
-    backBtn:SetTextColor(color_whitey)
-    backBtn:SetTall(MenuUnit(42))
-    SetupAnimatedLabel(backBtn, "<- Return", 0.1, 15)
-    function backBtn:DoClick()
-        surface.PlaySound(SOUND_SETTINGS_CLICK)
-        if IsValid(editorPanel.ReturnToPanel) then
-            local returnPanel = editorPanel.ReturnToPanel
-            editorPanel:AlphaTo(0, 0.2, 0, function()
-                if IsValid(editorPanel) then
-                    editorPanel:Remove()
-                end
-            end)
-            returnPanel:SetVisible(true)
-            returnPanel:AlphaTo(255, 0.2, 0)
-            return
-        end
-        CloseToMainMenu(editorPanel)
-    end
-    backBtn.Think = ThinkAnimatedLabel
-    backBtn.Paint = PaintAnimatedLabel
+    config.categories = list
+    return list
+end
 
-    local clearBtn = vgui.Create("DLabel", sidebar)
-    clearBtn:Dock(BOTTOM)
-    clearBtn:DockMargin(MenuUnit(15), MenuUnit(2), 0, MenuUnit(4))
-    clearBtn:SetFont("ZCity_Menu_Settings_Small")
-    clearBtn:SetTextColor(color_whitey)
-    clearBtn:SetTall(MenuUnit(42))
-    SetupAnimatedLabel(clearBtn, "Clear All", 0, 15)
+-- ---------------------------------------------------------------------------
+-- Item art / text (same sources the old preview used)
+-- ---------------------------------------------------------------------------
+local iconCache = {}
 
-    local UpdateUI
+local function GetItemIcon(config, id)
+    local cached = iconCache[id]
+    if cached ~= nil then return cached or nil end
 
-    function clearBtn:DoClick()
-        surface.PlaySound(SOUND_SETTINGS_CLICK)
-        local emptyLoadout = {weapons = {}}
-        if config.skillsets then
-            emptyLoadout.skillset = "none"
-        end
-        state.loadout = SanitizeLoadout(config, emptyLoadout)
-        SaveLoadout(roleId)
-        if UpdateUI then
-            UpdateUI()
-        end
-    end
-    clearBtn.Think = ThinkAnimatedLabel
-    clearBtn.Paint = PaintAnimatedLabel
-
-    local presetsScroll = vgui.Create("DScrollPanel", sidebar)
-    presetsScroll:Dock(FILL)
-    local sbar = presetsScroll:GetVBar()
-    sbar:SetHideButtons(true)
-    function sbar:Paint(w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(0, 0, 0, 80))
-    end
-    function sbar.btnGrip:Paint(w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(100, 100, 100, 150))
-    end
-
-    local function LoadUserPresets()
-        local data = file.Read(config.presetFile, "DATA")
-        if data then
-            return util.JSONToTable(data) or {}
-        end
-        return {}
-    end
-
-    local function SaveUserPresets(presets)
-        file.Write(config.presetFile, util.TableToJSON(presets))
-    end
-
-    local function RefreshPresetsUI()
-        presetsScroll:Clear()
-
-        local lblTitlePresets = vgui.Create("DLabel", presetsScroll)
-        lblTitlePresets:Dock(TOP)
-        lblTitlePresets:SetText("DEFAULT PRESETS")
-        lblTitlePresets:SetFont(TRAITOR_MENU_FONT)
-        lblTitlePresets:SetTextColor(Color(255, 255, 255, 150))
-        lblTitlePresets:SetContentAlignment(5)
-        lblTitlePresets:SizeToContentsY()
-        lblTitlePresets:DockMargin(0, MenuUnit(10), 0, MenuUnit(5))
-
-        for _, preset in ipairs(config.defaultPresets or {}) do
-            local btn = vgui.Create("DButton", presetsScroll)
-            btn:Dock(TOP)
-            btn:SetTall(MenuUnit(TRAITOR_PRESET_BUTTON_HEIGHT))
-            btn:DockMargin(MenuUnit(5), 0, MenuUnit(5), MenuUnit(2))
-            btn:SetText(preset.name)
-            btn:SetFont(TRAITOR_MENU_FONT)
-            btn:SetTextColor(Color(200, 255, 200))
-            btn.Paint = function(s, w, h)
-                local bgColor = s:IsHovered() and Color(50, 80, 50, 150) or Color(30, 30, 30, 150)
-                draw.RoundedBox(0, 0, 0, w, h, bgColor)
-                surface.SetDrawColor(200, 200, 200, 50)
-                surface.DrawOutlinedRect(0, 0, w, h)
-            end
-            btn.DoClick = function()
-                state.loadout = SanitizeLoadout(config, table.Copy(preset.loadout or {}))
-                SaveLoadout(roleId)
-                UpdateUI()
-                surface.PlaySound(SOUND_MENU_SELECT)
-            end
-        end
-
-        local lblCustomPresets = vgui.Create("DLabel", presetsScroll)
-        lblCustomPresets:Dock(TOP)
-        lblCustomPresets:SetText("CUSTOM PRESETS")
-        lblCustomPresets:SetFont(TRAITOR_MENU_FONT)
-        lblCustomPresets:SetTextColor(Color(255, 255, 255, 150))
-        lblCustomPresets:SetContentAlignment(5)
-        lblCustomPresets:SizeToContentsY()
-        lblCustomPresets:DockMargin(0, MenuUnit(10), 0, MenuUnit(5))
-
-        local userPresets = LoadUserPresets()
-        local btnCreate = vgui.Create("DButton", presetsScroll)
-        btnCreate:Dock(TOP)
-        btnCreate:SetTall(MenuUnit(TRAITOR_PRESET_BUTTON_HEIGHT))
-        btnCreate:DockMargin(MenuUnit(5), 0, MenuUnit(5), MenuUnit(5))
-        btnCreate:SetText("+ SAVE CURRENT AS PRESET")
-        btnCreate:SetFont(TRAITOR_MENU_FONT)
-        btnCreate:SetTextColor(Color(255, 255, 255))
-        btnCreate.Paint = function(s, w, h)
-            local bgColor = s:IsHovered() and Color(100, 100, 100, 150) or Color(30, 30, 30, 150)
-            draw.RoundedBox(0, 0, 0, w, h, bgColor)
-            surface.SetDrawColor(200, 200, 200, 50)
-            surface.DrawOutlinedRect(0, 0, w, h)
-        end
-        btnCreate.DoClick = function()
-            Derma_StringRequest("New Preset", "Enter a name for the new preset:", "Custom Preset " .. (#userPresets + 1), function(text)
-                table.insert(userPresets, {name = text, loadout = table.Copy(state.loadout)})
-                SaveUserPresets(userPresets)
-                RefreshPresetsUI()
-                surface.PlaySound(SOUND_MENU_SELECT)
-            end)
-        end
-
-        for i, preset in ipairs(userPresets) do
-            local pnl = vgui.Create("DPanel", presetsScroll)
-            pnl:Dock(TOP)
-            pnl:SetTall(MenuUnit(TRAITOR_PRESET_BUTTON_HEIGHT))
-            pnl:DockMargin(MenuUnit(5), 0, MenuUnit(5), MenuUnit(2))
-            pnl.Paint = function(s, w, h)
-                draw.RoundedBox(0, 0, 0, w, h, Color(30, 30, 30, 150))
-                surface.SetDrawColor(200, 200, 200, 50)
-                surface.DrawOutlinedRect(0, 0, w, h)
-            end
-
-            local lblName = vgui.Create("DLabel", pnl)
-            lblName:Dock(LEFT)
-            lblName:DockMargin(MenuUnit(5), 0, 0, 0)
-            lblName:SetText(preset.name)
-            lblName:SetFont(TRAITOR_MENU_FONT)
-            lblName:SetTextColor(Color(255, 255, 255))
-            lblName:SizeToContentsX()
-
-            local btnDelete = vgui.Create("DButton", pnl)
-            btnDelete:Dock(RIGHT)
-            btnDelete:SetWide(MenuUnit(30))
-            btnDelete:SetText("X")
-            btnDelete:SetFont(TRAITOR_MENU_FONT)
-            btnDelete:SetTextColor(Color(255, 100, 100))
-            btnDelete.Paint = function(s, w, h)
-                if s:IsHovered() then
-                    draw.RoundedBox(0, 0, 0, w, h, Color(255, 0, 0, 50))
-                end
-            end
-            btnDelete.DoClick = function()
-                table.remove(userPresets, i)
-                SaveUserPresets(userPresets)
-                RefreshPresetsUI()
-                surface.PlaySound(SOUND_MENU_SELECT)
-            end
-
-            local btnLoad = vgui.Create("DButton", pnl)
-            btnLoad:Dock(RIGHT)
-            btnLoad:SetText("LOAD")
-            btnLoad:SetFont(TRAITOR_MENU_FONT)
-            btnLoad:SetTextColor(Color(200, 255, 200))
-            btnLoad:SizeToContentsX()
-            btnLoad:SetWide(btnLoad:GetWide() + MenuUnit(10))
-            btnLoad.Paint = function(s, w, h)
-                if s:IsHovered() then
-                    draw.RoundedBox(0, 0, 0, w, h, Color(0, 255, 0, 50))
-                end
-            end
-            btnLoad.DoClick = function()
-                state.loadout = SanitizeLoadout(config, table.Copy(preset.loadout or {}))
-                SaveLoadout(roleId)
-                UpdateUI()
-                surface.PlaySound(SOUND_MENU_SELECT)
-            end
-        end
-    end
-
-    RefreshPresetsUI()
-
-    local contentPanel = vgui.Create("DPanel", editorPanel)
-    contentPanel:SetPos(sidebarWidth, 0)
-    contentPanel:SetSize(sw - sidebarWidth, sh)
-    contentPanel.Paint = function() end
-
-    local listsContainer = vgui.Create("DPanel", contentPanel)
-    listsContainer:Dock(FILL)
-    listsContainer:DockMargin(MenuUnit(20), 0, MenuUnit(20), MenuUnit(20))
-    listsContainer.Paint = function() end
-    listsContainer.AnimInit = false
-
-    local loadoutScroll = vgui.Create("DScrollPanel", listsContainer)
-    local lsbar = loadoutScroll:GetVBar()
-    lsbar:SetHideButtons(true)
-    function lsbar:Paint(w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(0, 0, 0, 80))
-    end
-    function lsbar.btnGrip:Paint(w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(200, 200, 200, 150))
-    end
-
-    local previewPanel = vgui.Create("DPanel", listsContainer)
-    previewPanel.Paint = function(s, w, h)
-        draw.RoundedBox(0, 0, 0, w, h, Color(20, 20, 20, 180))
-        surface.SetDrawColor(200, 200, 200, 50)
-        surface.DrawOutlinedRect(0, 0, w, h)
-    end
-
-    local lblPoints = vgui.Create("DLabel", previewPanel)
-    lblPoints:Dock(BOTTOM)
-    lblPoints:SetFont(TRAITOR_POINTS_FONT)
-    lblPoints:SetTextColor(Color(255, 255, 255))
-    lblPoints:SetContentAlignment(9)
-    lblPoints:SizeToContentsY()
-    lblPoints:DockMargin(0, 0, MenuUnit(14), MenuUnit(12))
-    lblPoints:SetAlpha(0)
-
-    loadoutScroll:SetAlpha(0)
-    previewPanel:SetAlpha(0)
-
-    listsContainer.Think = function(self)
-        local w, h = self:GetSize()
-        if w <= 0 or h <= 0 then return end
-
-        local gap = MenuUnit(20)
-        local minPanelW = MenuUnit(180)
-        local maxListW = w - gap - minPanelW
-        if maxListW < minPanelW then
-            maxListW = minPanelW
-        end
-
-        local listW = math.Clamp(math.floor(w * TRAITOR_LIST_WIDTH), minPanelW, maxListW)
-        local previewW = math.max(0, w - listW - gap)
-
-        loadoutScroll:SetSize(listW, h)
-        previewPanel:SetSize(previewW, h)
-
-        local baseListX, baseListY = 0, 0
-        local basePrevX, basePrevY = listW + gap, 0
-
-        if not self.AnimInit then
-            loadoutScroll:SetPos(baseListX, h + MenuUnit(TRAITOR_LIST_START_OFFSET))
-            previewPanel:SetPos(basePrevX + previewW + MenuUnit(TRAITOR_PREVIEW_START_OFFSET), basePrevY)
-            self.AnimInit = true
-        end
-
-        local _, listY = loadoutScroll:GetPos()
-        loadoutScroll:SetPos(baseListX, Lerp(FrameTime() * TRAITOR_LIST_SLIDE_SPEED, listY, baseListY))
-
-        local prevX = previewPanel:GetPos()
-        previewPanel:SetPos(Lerp(FrameTime() * TRAITOR_PREVIEW_SLIDE_SPEED, prevX, basePrevX), basePrevY)
-
-        loadoutScroll:SetAlpha(math.Clamp(Lerp(FrameTime() * TRAITOR_CONTENT_FADE_SPEED, loadoutScroll:GetAlpha(), 255), 0, 255))
-        previewPanel:SetAlpha(math.Clamp(Lerp(FrameTime() * TRAITOR_CONTENT_FADE_SPEED, previewPanel:GetAlpha(), 255), 0, 255))
-        lblPoints:SetAlpha(previewPanel:GetAlpha())
-    end
-
-    local lblPreviewName = vgui.Create("DLabel", previewPanel)
-    lblPreviewName:Dock(TOP)
-    lblPreviewName:DockMargin(0, MenuUnit(10), 0, 0)
-    lblPreviewName:SetFont(TRAITOR_MENU_FONT)
-    lblPreviewName:SetTextColor(Color(255, 255, 255))
-    lblPreviewName:SetContentAlignment(5)
-    lblPreviewName:SetText("Hover over an item")
-    lblPreviewName:SizeToContentsY()
-
-    local lblPreviewDesc = vgui.Create("DLabel", previewPanel)
-    lblPreviewDesc:Dock(FILL)
-    lblPreviewDesc:DockMargin(MenuUnit(10), MenuUnit(10), MenuUnit(10), MenuUnit(10))
-    lblPreviewDesc:SetFont(TRAITOR_MENU_FONT)
-    lblPreviewDesc:SetTextColor(Color(200, 200, 200))
-    lblPreviewDesc:SetContentAlignment(7)
-    lblPreviewDesc:SetWrap(true)
-    lblPreviewDesc:SetText("")
-
-    local previewIconMat = nil
-    local iconPanel = vgui.Create("DPanel", previewPanel)
-    iconPanel:Dock(TOP)
-    iconPanel:SetTall(MenuUnit(200))
-    iconPanel:DockMargin(MenuUnit(10), MenuUnit(10), MenuUnit(10), 0)
-    iconPanel.Paint = function(pnl, w, h)
-        if not previewIconMat then return end
-        surface.SetDrawColor(255, 255, 255, 255)
-        surface.SetMaterial(previewIconMat)
-        local matW = math.max(previewIconMat:Width(), 1)
-        local matH = math.max(previewIconMat:Height(), 1)
-        local iconScale = math.min(w / matW, h / matH)
-        local iconW = matW * iconScale
-        local iconH = matH * iconScale
-        local iconX = (w - iconW) * 0.5
-        local iconY = (h - iconH) * 0.5
-        surface.DrawTexturedRect(iconX, iconY, iconW, iconH)
-    end
-
-    local function UpdatePreview(id, isSkill)
-        previewIconMat = nil
-
-        if isSkill then
-            local info = config.skillsets[id]
-            if info then
-                lblPreviewName:SetText(info.name .. " (" .. info.cost .. " pts)")
-                lblPreviewDesc:SetText(info.desc or "")
-            end
-            return
-        end
-
-        local info = config.items[id] or config.addons[id]
-        if not info then return end
-
-        lblPreviewName:SetText(info.name .. " (" .. info.cost .. " pts)")
-
-        local desc = info.desc or "No description available."
+    local info = config.items[id] or config.addons[id]
+    local mat
+    if info then
         local swep = weapons.GetStored(id)
         if swep then
-            if isstring(swep.Instructions) and swep.Instructions ~= "" then
-                desc = swep.Instructions
-            end
             if swep.WepSelectIcon then
                 if isstring(swep.WepSelectIcon) and swep.WepSelectIcon ~= "" then
-                    previewIconMat = Material(swep.WepSelectIcon)
+                    mat = Material(swep.WepSelectIcon)
                 elseif type(swep.WepSelectIcon) == "IMaterial" then
-                    previewIconMat = swep.WepSelectIcon
+                    mat = swep.WepSelectIcon
                 end
             end
-            if not previewIconMat and isstring(swep.IconOverride) and swep.IconOverride ~= "" then
-                previewIconMat = Material(swep.IconOverride)
+            if not mat and isstring(swep.IconOverride) and swep.IconOverride ~= "" then
+                mat = Material(swep.IconOverride)
             end
         elseif info.attachment and hg.attachmentsIcons and hg.attachmentsIcons[info.attachment] then
-            previewIconMat = Material(hg.attachmentsIcons[info.attachment])
+            mat = Material(hg.attachmentsIcons[info.attachment])
         end
 
-        if not previewIconMat and isstring(info.icon) and info.icon ~= "" then
-            previewIconMat = Material(info.icon)
-        end
-
-        lblPreviewDesc:SetText(desc)
-    end
-
-    UpdateUI = function()
-        loadoutScroll:Clear()
-        state.loadout = SanitizeLoadout(config, state.loadout)
-
-        local currentPoints = GetLoadoutPoints(config, state.loadout)
-        lblPoints:SetText("POINTS: " .. currentPoints .. " / " .. config.maxPoints)
-        lblPoints:SetTextColor(Color(255, 255, 255))
-
-        local function AddCategory(title)
-            local catLbl = vgui.Create("DLabel", loadoutScroll)
-            catLbl:SetText(title)
-            catLbl:SetFont(TRAITOR_MENU_FONT)
-            catLbl:SetTextColor(Color(220, 220, 220))
-            catLbl:Dock(TOP)
-            catLbl:DockMargin(0, MenuUnit(10), 0, MenuUnit(5))
-            catLbl:SizeToContentsY()
-        end
-
-        if config.skillsets and next(config.skillsets) then
-            AddCategory("SKILLSETS")
-            for _, id in ipairs(config.skillsetOrder) do
-                local info = config.skillsets[id]
-                local btn = vgui.Create("DButton", loadoutScroll)
-                btn:Dock(TOP)
-                btn:SetTall(MenuUnit(TRAITOR_LIST_BUTTON_HEIGHT))
-                btn:DockMargin(0, 0, 0, MenuUnit(TRAITOR_BUTTON_SPACING))
-                btn:SetText("")
-                btn.Paint = function(s, w, h)
-                    local isSelected = state.loadout.skillset == id
-                    local bgColor = isSelected and Color(100, 100, 100, 150) or Color(30, 30, 30, 150)
-                    if s:IsHovered() then
-                        bgColor = Color(150, 150, 150, 150)
-                    end
-                    draw.RoundedBox(0, 0, 0, w, h, bgColor)
-                    surface.SetDrawColor(200, 200, 200, 50)
-                    surface.DrawOutlinedRect(0, 0, w, h)
-                    draw.SimpleText(info.name .. " (" .. info.cost .. " pts)", TRAITOR_MENU_FONT, MenuUnit(10), h / 2, Color(255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                    if isSelected then
-                        draw.SimpleText("EQUIPPED", TRAITOR_MENU_FONT, w - MenuUnit(10), h / 2, Color(100, 255, 100), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-                    end
-                end
-                btn.OnCursorEntered = function()
-                    UpdatePreview(id, true)
-                end
-                btn.DoClick = function()
-                    local oldSkillset = state.loadout.skillset
-                    local oldCost = config.skillsets[oldSkillset] and config.skillsets[oldSkillset].cost or 0
-                    local costDiff = info.cost - oldCost
-                    if currentPoints + costDiff > config.maxPoints then
-                        surface.PlaySound("buttons/button10.wav")
-                        return
-                    end
-                    state.loadout.skillset = id
-                    SaveLoadout(roleId)
-                    UpdateUI()
-                    surface.PlaySound(SOUND_MENU_SELECT)
-                end
-            end
-        end
-
-        local function AddItemButton(id)
-            local info = config.items[id]
-            local btn = vgui.Create("DButton", loadoutScroll)
-            btn:Dock(TOP)
-            btn:SetTall(MenuUnit(TRAITOR_LIST_BUTTON_HEIGHT))
-            btn:DockMargin(0, 0, 0, MenuUnit(TRAITOR_BUTTON_SPACING))
-            btn:SetText("")
-            btn.Paint = function(s, w, h)
-                local isSelected = table.HasValue(state.loadout.weapons, id)
-                local isDisabled = not isSelected and HasWeaponConflict(config, state.loadout.weapons, id)
-                local bgColor = isSelected and Color(100, 100, 100, 150) or Color(30, 30, 30, 150)
-                if s:IsHovered() and not isDisabled then
-                    bgColor = Color(150, 150, 150, 150)
-                end
-                draw.RoundedBox(0, 0, 0, w, h, bgColor)
-                surface.SetDrawColor(200, 200, 200, 50)
-                surface.DrawOutlinedRect(0, 0, w, h)
-                draw.SimpleText(info.name .. " (" .. info.cost .. " pts)", TRAITOR_MENU_FONT, MenuUnit(10), h / 2, isDisabled and Color(160, 160, 160) or Color(255, 255, 255), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                if isDisabled then
-                    draw.RoundedBox(0, 0, 0, w, h, Color(0, 0, 0, 190))
-                end
-                if isSelected then
-                    draw.SimpleText("EQUIPPED", TRAITOR_MENU_FONT, w - MenuUnit(10), h / 2, Color(100, 255, 100), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-                end
-            end
-            btn.OnCursorEntered = function()
-                UpdatePreview(id, false)
-            end
-            btn.DoClick = function()
-                local isDisabled = not table.HasValue(state.loadout.weapons, id) and HasWeaponConflict(config, state.loadout.weapons, id)
-                if isDisabled then
-                    surface.PlaySound("buttons/button10.wav")
-                    return
-                end
-                if table.HasValue(state.loadout.weapons, id) then
-                    table.RemoveByValue(state.loadout.weapons, id)
-                    local addonOrder = config.addonOrder[id]
-                    if addonOrder then
-                        for _, addonId in ipairs(addonOrder) do
-                            table.RemoveByValue(state.loadout.weapons, addonId)
-                        end
-                    end
-                else
-                    if currentPoints + info.cost > config.maxPoints then
-                        surface.PlaySound("buttons/button10.wav")
-                        return
-                    end
-                    table.insert(state.loadout.weapons, id)
-                end
-                SaveLoadout(roleId)
-                UpdateUI()
-                surface.PlaySound(SOUND_MENU_SELECT)
-            end
-
-            local addonOrder = config.addonOrder[id]
-            if addonOrder and table.HasValue(state.loadout.weapons, id) then
-                for _, addonId in ipairs(addonOrder) do
-                    local addonInfo = config.addons[addonId]
-                    if addonInfo then
-                        local addonBtn = vgui.Create("DButton", loadoutScroll)
-                        addonBtn:Dock(TOP)
-                        addonBtn:SetTall(MenuUnit(TRAITOR_ADDON_BUTTON_HEIGHT))
-                        addonBtn:DockMargin(MenuUnit(20), 0, 0, MenuUnit(TRAITOR_BUTTON_SPACING))
-                        addonBtn:SetText("")
-                        addonBtn.Paint = function(s, w, h)
-                            local isSelected = table.HasValue(state.loadout.weapons, addonId)
-                            local bgColor = isSelected and Color(100, 100, 100, 150) or Color(25, 25, 25, 150)
-                            if s:IsHovered() then
-                                bgColor = Color(140, 140, 140, 150)
-                            end
-                            draw.RoundedBox(0, 0, 0, w, h, bgColor)
-                            surface.SetDrawColor(200, 200, 200, 40)
-                            surface.DrawOutlinedRect(0, 0, w, h)
-                            draw.SimpleText("↳ " .. addonInfo.name .. " (" .. addonInfo.cost .. " pts)", TRAITOR_MENU_FONT, MenuUnit(10), h / 2, Color(235, 235, 235), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                            if isSelected then
-                                draw.SimpleText("EQUIPPED", TRAITOR_MENU_FONT, w - MenuUnit(10), h / 2, Color(100, 255, 100), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-                            end
-                        end
-                        addonBtn.OnCursorEntered = function()
-                            UpdatePreview(addonId, false)
-                        end
-                        addonBtn.DoClick = function()
-                            if not table.HasValue(state.loadout.weapons, id) then
-                                surface.PlaySound("buttons/button10.wav")
-                                return
-                            end
-                            if table.HasValue(state.loadout.weapons, addonId) then
-                                table.RemoveByValue(state.loadout.weapons, addonId)
-                            else
-                                if currentPoints + addonInfo.cost > config.maxPoints then
-                                    surface.PlaySound("buttons/button10.wav")
-                                    return
-                                end
-                                table.insert(state.loadout.weapons, addonId)
-                            end
-                            SaveLoadout(roleId)
-                            UpdateUI()
-                            surface.PlaySound(SOUND_MENU_SELECT)
-                        end
-                    end
-                end
-            end
-        end
-
-        AddCategory("WEAPONS & ITEMS")
-        for _, id in ipairs(config.itemOrder) do
-            if not IsArmorItem(id) then
-                AddItemButton(id)
-            end
-        end
-
-        local hasArmor = false
-        for _, id in ipairs(config.itemOrder) do
-            if IsArmorItem(id) then
-                hasArmor = true
-                break
-            end
-        end
-
-        if hasArmor then
-            AddCategory("ARMOR")
-            for _, id in ipairs(config.itemOrder) do
-                if IsArmorItem(id) then
-                    AddItemButton(id)
-                end
-            end
+        if not mat and isstring(info.icon) and info.icon ~= "" then
+            mat = Material(info.icon)
         end
     end
 
-    UpdateUI()
+    iconCache[id] = mat or false
+    return mat
 end
 
-function hg.DrawLoadoutMenu(parentPanel)
-    parentPanel:SetAlpha(0)
-    parentPanel.Paint = function(self, w, h)
-        if hg.DrawBlur then
-            hg.DrawBlur(self, 5)
-        end
-        draw.RoundedBox(0, 0, 0, w, h, clr_verygray)
-        surface.SetDrawColor(menu_gradient_right)
-        surface.SetMaterial(tex_gradient_r)
-        surface.DrawTexturedRect(0, 0, w, h)
-        surface.SetDrawColor(clr_verygray)
-        surface.SetMaterial(tex_gradient_l)
-        surface.DrawTexturedRect(0, 0, w, h)
-        surface.SetDrawColor(clr_1)
-        surface.SetMaterial(tex_gradient_d)
-        surface.DrawTexturedRect(0, 0, w, h)
+local function GetItemDesc(config, id, isSkill)
+    if isSkill then
+        local info = config.skillsets[id]
+        return info and info.desc or ""
     end
-    parentPanel:AlphaTo(255, 0.15, 0)
+    local info = config.items[id] or config.addons[id]
+    if not info then return "" end
+    local desc = info.desc or "No description available."
+    local swep = weapons.GetStored(id)
+    if swep and isstring(swep.Instructions) and swep.Instructions ~= "" then
+        desc = swep.Instructions
+    end
+    return desc
+end
 
-    local sw, sh = ScrW(), ScrH()
+local function DrawFitted(mat, x, y, w, h, alpha)
+    local mw = math.max(mat:Width(), 1)
+    local mh = math.max(mat:Height(), 1)
+    local scale = math.min(w / mw, h / mh)
+    local dw, dh = mw * scale, mh * scale
+    surface.SetDrawColor(255, 255, 255, alpha or 255)
+    surface.SetMaterial(mat)
+    surface.DrawTexturedRect(x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+end
 
-    local header = vgui.Create("DLabel", parentPanel)
-    header:SetFont("ZCity_Menu_Settings_Small")
-    header:SetTextColor(color_whitey)
-    header:SetPos(MenuUnit(48), MenuUnit(44))
-    header:SetText("LOADOUT")
-    header:SizeToContents()
-    header.OpenTime = CurTime()
-    header.TargetText = "LOADOUT"
-    function header:Think()
-        local elapsed = CurTime() - (self.OpenTime or CurTime())
-        local charsToShow = math.floor(elapsed * 1000)
-        local target = self.TargetText or ""
-        local len = #target
-        if charsToShow > len then charsToShow = len end
-        if self.TypewriterTarget ~= target then
-            self.TypewriterTarget = target
-            self.LastTypewriterChars = 0
-        end
-        if charsToShow > 0 and charsToShow > (self.LastTypewriterChars or 0) then
-            PlayTypewriterSound()
-        end
-        self.LastTypewriterChars = charsToShow
-        local ntxt = ""
-        for i = 1, len do
-            if i <= charsToShow then
-                ntxt = ntxt .. target:sub(i, i)
+local function DrawDashedRect(x, y, w, h, col)
+    local dash, gap = U(8), U(6)
+    surface.SetDrawColor(col)
+    local px = 0
+    while px < w do
+        local len = math.min(dash, w - px)
+        surface.DrawRect(x + px, y, len, 1)
+        surface.DrawRect(x + px, y + h - 1, len, 1)
+        px = px + dash + gap
+    end
+    local py = 0
+    while py < h do
+        local len = math.min(dash, h - py)
+        surface.DrawRect(x, y + py, 1, len)
+        surface.DrawRect(x + w - 1, y + py, 1, len)
+        py = py + dash + gap
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- The figure on the right (same traced dummy as the autopsy report)
+-- ---------------------------------------------------------------------------
+local FIGURE_ORDER = {"lleg", "rleg", "larm", "rarm", "belly", "chest", "head"}
+
+local function DrawFigure(cx, top, H, hot)
+    local parts = hg.StaticMenu and hg.StaticMenu.DummyParts
+    if not parts then return end
+
+    for _, name in ipairs(FIGURE_ORDER) do
+        local def = parts[name]
+        if def then
+            if hot[name] then
+                surface.SetDrawColor(255, 74, 43, 255)
             else
-                ntxt = ntxt .. "#"
+                surface.SetDrawColor(34, 34, 36, 255)
+            end
+            local t = def.tris
+            for i = 1, #t - 5, 6 do
+                K.Poly({
+                    {x = cx + t[i] * H, y = top + t[i + 1] * H},
+                    {x = cx + t[i + 2] * H, y = top + t[i + 3] * H},
+                    {x = cx + t[i + 4] * H, y = top + t[i + 5] * H},
+                })
+            end
+
+            surface.SetDrawColor(237, 237, 237, hot[name] and 210 or 70)
+            local p = def.poly
+            local n = #p
+            for i = 1, n - 1, 2 do
+                local j = i + 2
+                if j > n then j = 1 end
+                surface.DrawLine(cx + p[i] * H, top + p[i + 1] * H, cx + p[j] * H, top + p[j + 1] * H)
             end
         end
-        if self:GetText() ~= ntxt then
-            self:SetText(ntxt)
-            self:SizeToContents()
+    end
+end
+
+-- where the labels on the figure point, as fractions of the figure height
+local ARMOR_ANCHOR = {
+    helmet = {0.002, 0.045, "HELMET", "head"},
+    mask = {0.002, 0.085, "MASK", "head"},
+    vest = {0, 0.235, "VEST", "chest"},
+}
+
+local function GetArmorSlot(id)
+    if string.find(id, "helmet", 1, true) then return "helmet" end
+    if string.find(id, "mask", 1, true) then return "mask" end
+    return "vest"
+end
+
+-- ---------------------------------------------------------------------------
+-- Presets (same files as before)
+-- ---------------------------------------------------------------------------
+local function LoadUserPresets(config)
+    local data = file.Read(config.presetFile, "DATA")
+    if data then
+        return util.JSONToTable(data) or {}
+    end
+    return {}
+end
+
+local function SaveUserPresets(config, presets)
+    file.Write(config.presetFile, util.TableToJSON(presets))
+end
+
+local function StyleMenu(menu)
+    menu.Paint = function(self, w, h)
+        surface.SetDrawColor(14, 14, 16, 250)
+        surface.DrawRect(0, 0, w, h)
+        K.Outline(0, 0, w, h, Color(255, 255, 255, 60))
+    end
+end
+
+local function StyleOption(opt)
+    opt:SetFont("ZC_K_Small")
+    opt:SetTextColor(c.text)
+    opt.Paint = function(self, w, h)
+        if self:IsHovered() then
+            surface.SetDrawColor(255, 74, 43, 235)
+            surface.DrawRect(0, 0, w, h)
+            self:SetTextColor(c.ink)
+        else
+            self:SetTextColor(c.text)
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- The page
+-- ---------------------------------------------------------------------------
+hg.LoadoutLastRole = hg.LoadoutLastRole or "hero"
+local lastCategory = {}
+local presetName = {}
+
+function hg.DrawLoadoutMenu(parentPanel)
+    local roleId = hg.LoadoutLastRole
+    if roleId ~= "traits" and not RoleConfigs[roleId] then roleId = "hero" end
+    local config, state
+
+    local categories
+    local catKey
+    local focus -- {id=, isSkill=, name=, cost=, desc=} of the item last hovered or clicked
+
+    local root = vgui.Create("DPanel", parentPanel)
+    root:Dock(FILL)
+    root.Paint = function() end
+    K.FadeIn(root)
+
+    local header, footer, body, mainPanel, traitsPanel
+    local catBar, scroll, grid, attach, info, preview, listPanel
+    local SetRole, SetCategory, BuildGrid, BuildCatBar, RebuildAttach, SetFocus
+
+    local function IsSelected(id)
+        return table.HasValue(state.loadout.weapons, id)
+    end
+
+    local function IsBlocked(id)
+        return not IsSelected(id) and HasWeaponConflict(config, state.loadout.weapons, id)
+    end
+
+    local function Points()
+        return GetLoadoutPoints(config, state.loadout)
+    end
+
+    local function Deny()
+        surface.PlaySound("buttons/button10.wav")
+    end
+
+    local function Commit()
+        SaveLoadout(roleId)
+        presetName[roleId] = nil
+        RebuildAttach()
+        surface.PlaySound(SOUND_MENU_SELECT)
+    end
+
+    local function ToggleItem(id)
+        local itemInfo = config.items[id]
+        if not itemInfo then return end
+
+        if IsBlocked(id) then
+            Deny()
+            return
+        end
+
+        if IsSelected(id) then
+            table.RemoveByValue(state.loadout.weapons, id)
+            for _, addonId in ipairs(config.addonOrder[id] or {}) do
+                table.RemoveByValue(state.loadout.weapons, addonId)
+            end
+        else
+            if Points() + itemInfo.cost > config.maxPoints then
+                Deny()
+                return
+            end
+            table.insert(state.loadout.weapons, id)
+        end
+        Commit()
+    end
+
+    local function ToggleAddon(parentId, addonId)
+        local addonInfo = config.addons[addonId]
+        if not addonInfo then return end
+
+        if not IsSelected(parentId) then
+            Deny()
+            return
+        end
+
+        if IsSelected(addonId) then
+            table.RemoveByValue(state.loadout.weapons, addonId)
+        else
+            if Points() + addonInfo.cost > config.maxPoints then
+                Deny()
+                return
+            end
+            table.insert(state.loadout.weapons, addonId)
+        end
+        Commit()
+    end
+
+    local function PickSkillset(id)
+        local skill = config.skillsets[id]
+        if not skill then return end
+
+        local oldSkill = config.skillsets[state.loadout.skillset]
+        local oldCost = oldSkill and oldSkill.cost or 0
+        if Points() + (skill.cost - oldCost) > config.maxPoints then
+            Deny()
+            return
+        end
+
+        state.loadout.skillset = id
+        Commit()
+    end
+
+    local function ApplyLoadout(newLoadout, name)
+        state.loadout = SanitizeLoadout(config, table.Copy(newLoadout or {}))
+        SaveLoadout(roleId)
+        presetName[roleId] = name
+        RebuildAttach()
+        surface.PlaySound(SOUND_MENU_SELECT)
+    end
+
+    local function CategoryHasSelected(cat)
+        for _, id in ipairs(cat.ids) do
+            if cat.isSkill then
+                if state.loadout.skillset == id and id ~= "none" then return true end
+            elseif IsSelected(id) then
+                return true
+            end
+        end
+        return false
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Header: title, role tabs, points
+    -- -----------------------------------------------------------------------
+    header = vgui.Create("DPanel", root)
+    header:Dock(TOP)
+    header:SetTall(U(118))
+    header.Tabs = {}
+
+    local TAB_W, TAB_H = U(124), U(40)
+
+    for _, tab in ipairs(ROLE_TABS) do
+        local btn = vgui.Create("DButton", header)
+        btn:SetText("")
+        btn:SetCursor("hand")
+        btn:SetSize(TAB_W, TAB_H)
+        btn.Hover = 0
+        btn.Active = 0
+        btn.Think = function(self)
+            self.Hover = LerpFT(0.25, self.Hover, self:IsHovered() and 1 or 0)
+            self.Active = LerpFT(0.25, self.Active, roleId == tab.id and 1 or 0)
+        end
+        btn.Paint = function(self, w, h)
+            local slant = U(8)
+            local a = self.Active
+            if a > 0.02 then
+                surface.SetDrawColor(255, 74, 43, 255)
+            else
+                local v = Lerp(self.Hover, 26, 44)
+                surface.SetDrawColor(v, v, v + 2, 240)
+            end
+            K.Slanted(0, 0, w, h, slant)
+            K.Text(tab.label, "ZC_K_Btn", w / 2 - slant / 2, h / 2, a > 0.5 and c.ink or c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            return true
+        end
+        btn.DoClick = function()
+            surface.PlaySound(K.SoundClick)
+            if roleId ~= tab.id then SetRole(tab.id) end
+        end
+        header.Tabs[#header.Tabs + 1] = btn
+    end
+
+    header.PerformLayout = function(self, w, h)
+        local total = #self.Tabs * TAB_W
+        local x = w - total
+        for _, btn in ipairs(self.Tabs) do
+            btn:SetPos(x, U(6))
+            x = x + TAB_W
         end
     end
 
-    local subtitle = vgui.Create("DLabel", parentPanel)
-    subtitle:SetFont(TRAITOR_MENU_FONT)
-    subtitle:SetTextColor(Color(200, 200, 200, 180))
-    subtitle:SetText("Choose which side you want to configure.")
-    subtitle:SizeToContents()
-    subtitle:SetPos(MenuUnit(48), MenuUnit(90))
+    header.Paint = function(self, w, h)
+        K.Text("STATIC / LOADOUT", "ZC_K_Kicker", U(2), U(10), c.label)
+        K.Text("LOADOUT", "ZC_K_Title", 0, U(30), c.text)
 
-    local cardArea = vgui.Create("DPanel", parentPanel)
-    cardArea:SetSize(sw, sh)
-    cardArea:SetPos(0, 0)
-    cardArea.Paint = function() end
-    local cardAreaX = sw * 0.11
-    local cardAreaY = sh * 0.22
-    local cardAreaW = sw * 0.78
-    local cardAreaH = sh * 0.58
-    local cardWidth = cardAreaW * 0.47
-    local cardHeight = cardAreaH
-    local cardOffscreenOffset = MenuUnit(80)
-    local cardHoverScale = 1.035
-    local cardTitleY = 0.38
-    local cardPointsY = 0.5
-    local cardDescY = 0.62
-
-    local cardData = {
-        {
-            roleId = "hero",
-            title = "HERO",
-            desc = "Pick the gunner weapon",
-            points = "16 POINTS",
-            align = "left"
-        },
-        {
-            roleId = "traitor",
-            title = "TRAITOR",
-            desc = "Pick the traitor weapon",
-            points = "30 POINTS",
-            align = "right"
-        }
-    }
-
-    for _, info in ipairs(cardData) do
-        local card = vgui.Create("DButton", cardArea)
-        card:SetText("")
-        card:SetSize(cardWidth, cardHeight)
-        card.BaseW = cardWidth
-        card.BaseH = cardHeight
-        card.HoveredLerp = 0
-        card.AppearLerp = 0
-        card.StartTime = CurTime()
-        card.TargetX = info.align == "left" and cardAreaX or cardAreaX + cardAreaW - card.BaseW
-        card.TargetY = cardAreaY
-        card:SetPos(info.align == "left" and -card.BaseW - cardOffscreenOffset or sw + cardOffscreenOffset, card.TargetY)
-        card.Think = function(self)
-            self.HoveredLerp = LerpFT(0.2, self.HoveredLerp or 0, self:IsHovered() and 1 or 0)
-            self.AppearLerp = math.Clamp((CurTime() - self.StartTime) / 0.28, 0, 1)
-            local scale = 1 + (cardHoverScale - 1) * self.HoveredLerp
-            local targetW = self.BaseW * scale
-            local targetH = self.BaseH * scale
-            local targetY = self.TargetY - (targetH - self.BaseH) * 0.5
-            local targetX = self.TargetX - (targetW - self.BaseW) * 0.5
-            local curX, curY = self:GetPos()
-            local curW, curH = self:GetSize()
-            self:SetSize(Lerp(FrameTime() * 10, curW, targetW), Lerp(FrameTime() * 10, curH, targetH))
-            self:SetPos(Lerp(FrameTime() * 10, curX, targetX), Lerp(FrameTime() * 10, curY, targetY))
+        local sub
+        if roleId == "traits" then
+            sub = "TRAITS APPLY TO EVERY ROLE"
+        else
+            sub = string.upper(config.title) .. " / " .. config.maxPoints .. " POINTS TO SPEND"
         end
-        card.Paint = function(self, w, h)
-            local hover = self.HoveredLerp or 0
-            draw.RoundedBox(0, 0, 0, w, h, Color(0, 0, 0, 235))
-            surface.SetDrawColor(255, 255, 255, 120 + hover * 135)
-            surface.DrawOutlinedRect(0, 0, w, h, 1)
-            draw.SimpleText(info.title, "ZCity_Menu_Small", w * 0.5, h * cardTitleY, color_whitey, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-            draw.SimpleText(info.points, TRAITOR_MENU_FONT, w * 0.5, h * cardPointsY, Color(225, 225, 225, 230), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-            draw.SimpleText(info.desc, TRAITOR_MENU_FONT, w * 0.5, h * cardDescY, Color(225, 225, 225, 210), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        K.Text(sub, "ZC_K_Kicker", U(2), U(86), c.label)
+
+        K.Box(0, h - 1, w, 1, c.line)
+        K.Box(0, h - 2, U(120), 2, c.accent)
+
+        if roleId ~= "traits" and config then
+            local used = Points()
+            local maxPts = config.maxPoints
+            local right = w
+            local labelX = w - #self.Tabs * TAB_W
+            local barX = labelX + U(62)
+            local barW = right - U(96) - barX
+            local barY = U(66)
+
+            K.Text("POINTS", "ZC_K_Kicker", labelX, barY + U(6), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            K.Box(barX, barY, barW, U(10), Color(255, 255, 255, 22))
+            K.Box(barX, barY, math.floor(barW * math.Clamp(used / maxPts, 0, 1)), U(10), c.accent)
+
+            local maxText = " / " .. maxPts
+            K.Text(maxText, "ZC_K_Small", right, barY + U(6), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            K.Text(tostring(used), "ZC_K_Mid", right - U(54), barY + U(6), c.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
         end
-        card.DoClick = function()
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Footer: autosave note, preset dropdown, reset, save as preset
+    -- -----------------------------------------------------------------------
+    footer = vgui.Create("DPanel", root)
+    footer:Dock(BOTTOM)
+    footer:SetTall(U(64))
+    footer.Paint = function(self, w, h)
+        K.Box(0, 0, w, 1, c.line)
+        if roleId == "traits" then return end
+        K.Box(U(2), h / 2 - U(3), U(7), U(7), c.accent)
+        K.Text("CHANGES SAVE AUTOMATICALLY", "ZC_K_Kicker", U(20), h / 2, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    end
+
+    local presetBtn = vgui.Create("DButton", footer)
+    presetBtn:SetText("")
+    presetBtn:SetCursor("hand")
+    presetBtn:SetSize(U(270), U(36))
+    presetBtn.Hover = 0
+    presetBtn.Think = function(self)
+        self.Hover = LerpFT(0.25, self.Hover, self:IsHovered() and 1 or 0)
+    end
+    presetBtn.Paint = function(self, w, h)
+        local v = Lerp(self.Hover, 26, 44)
+        surface.SetDrawColor(v, v, v + 2, 240)
+        surface.DrawRect(0, 0, w, h)
+        K.Outline(0, 0, w, h, Color(255, Lerp(self.Hover, 255, 74), Lerp(self.Hover, 255, 43), 50 + 130 * self.Hover))
+        K.Text("PRESET", "ZC_K_Kicker", U(12), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        local name = presetName[roleId] or "CUSTOM"
+        K.Text(K.Fit(string.upper(name), "ZC_K_Btn", w - U(100)), "ZC_K_Btn", U(74), h / 2, c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        K.Text("v", "ZC_K_Btn", w - U(14), h / 2, c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        return true
+    end
+
+    local function SaveCurrentAsPreset()
+        local userPresets = LoadUserPresets(config)
+        Derma_StringRequest("New Preset", "Enter a name for the new preset:", "Custom Preset " .. (#userPresets + 1), function(text)
+            if not text or text == "" then return end
+            table.insert(userPresets, {name = text, loadout = table.Copy(state.loadout)})
+            SaveUserPresets(config, userPresets)
+            presetName[roleId] = text
             surface.PlaySound(SOUND_MENU_SELECT)
-            OpenRoleEditor(parentPanel, info.roleId, parentPanel)
+        end)
+    end
+
+    presetBtn.DoClick = function(self)
+        surface.PlaySound(K.SoundClick)
+        local menu = DermaMenu()
+        StyleMenu(menu)
+
+        local function add(m, text, fn)
+            local opt = m:AddOption(text, fn)
+            StyleOption(opt)
+            return opt
+        end
+
+        for _, preset in ipairs(config.defaultPresets or {}) do
+            add(menu, preset.name, function() ApplyLoadout(preset.loadout, preset.name) end)
+        end
+
+        local userPresets = LoadUserPresets(config)
+        if #userPresets > 0 then
+            menu:AddSpacer()
+            for i, preset in ipairs(userPresets) do
+                local sub, subOpt = menu:AddSubMenu(preset.name)
+                StyleMenu(sub)
+                StyleOption(subOpt)
+                add(sub, "Load", function() ApplyLoadout(preset.loadout, preset.name) end)
+                add(sub, "Delete", function()
+                    local fresh = LoadUserPresets(config)
+                    table.remove(fresh, i)
+                    SaveUserPresets(config, fresh)
+                    if presetName[roleId] == preset.name then presetName[roleId] = nil end
+                    surface.PlaySound(SOUND_MENU_SELECT)
+                end)
+            end
+        end
+
+        menu:AddSpacer()
+        add(menu, "+ Save current as preset", SaveCurrentAsPreset)
+
+        local x, y = self:LocalToScreen(0, self:GetTall())
+        menu:Open(x, y, false, self)
+    end
+
+    local resetBtn = K.Button(footer, "Reset", function()
+        local empty = {weapons = {}}
+        if config.skillsets then empty.skillset = "none" end
+        ApplyLoadout(empty, nil)
+    end, false)
+
+    local saveBtn = K.Button(footer, "Save as preset", function() SaveCurrentAsPreset() end, true)
+
+    footer.PerformLayout = function(self, w, h)
+        saveBtn:SetPos(w - saveBtn:GetWide(), (h - saveBtn:GetTall()) / 2)
+        resetBtn:SetPos(saveBtn:GetX() - resetBtn:GetWide() - U(10), (h - resetBtn:GetTall()) / 2)
+        presetBtn:SetPos(resetBtn:GetX() - presetBtn:GetWide() - U(24), (h - presetBtn:GetTall()) / 2)
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Body
+    -- -----------------------------------------------------------------------
+    body = vgui.Create("DPanel", root)
+    body:Dock(FILL)
+    body:DockMargin(0, U(16), 0, U(10))
+    body.Paint = function() end
+
+    -- the TRAITS tab: nothing to show yet
+    traitsPanel = vgui.Create("DPanel", body)
+    traitsPanel:Dock(FILL)
+    traitsPanel.Paint = function(self, w, h)
+        local slot = U(150)
+        local gap = U(24)
+        local total = slot * 3 + gap * 2
+        local x0 = (w - total) / 2
+        local y0 = h / 2 - slot / 2 - U(30)
+
+        for i = 0, 2 do
+            local x = x0 + i * (slot + gap)
+            surface.SetDrawColor(255, 255, 255, 6)
+            surface.DrawRect(x, y0, slot, slot)
+            DrawDashedRect(x, y0, slot, slot, Color(255, 255, 255, 70))
+            local mx, my = x + slot / 2, y0 + slot / 2 - U(8)
+            surface.SetDrawColor(255, 255, 255, 60)
+            surface.DrawRect(mx - U(11), my, U(22), 1)
+            surface.DrawRect(mx, my - U(11), 1, U(22))
+            K.Text("SLOT " .. (i + 1), "ZC_LO_Tiny", mx, y0 + slot - U(22), c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        end
+
+        K.Text("NOTHING HERE YET", "ZC_K_Mid", w / 2, y0 + slot + U(42), c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        K.Text("TRAITS WILL SHOW UP HERE. THEY ARE THE SAME FOR EVERY ROLE.", "ZC_K_Kicker", w / 2, y0 + slot + U(72), c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+    end
+
+    mainPanel = vgui.Create("DPanel", body)
+    mainPanel:Dock(FILL)
+    mainPanel.Paint = function() end
+
+    -- right column
+    local right = vgui.Create("DPanel", mainPanel)
+    right:Dock(RIGHT)
+    right:SetWide(U(350))
+    right:DockMargin(U(30), 0, 0, 0)
+    right.Paint = function() end
+
+    preview = vgui.Create("DPanel", right)
+    preview:Dock(TOP)
+    preview:SetTall(U(300))
+    preview.Paint = function(self, w, h)
+        surface.SetDrawColor(c.card2)
+        surface.DrawRect(0, 0, w, h)
+        K.Box(0, 0, U(70), 2, c.accent)
+        K.Text("[ PREVIEW ]", "ZC_K_Kicker", w / 2, U(16), c.label, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+        local figH = h - U(54)
+        local cx = w * 0.36
+        local top = U(34)
+
+        local hot = {}
+        local labels = {}
+        if config then
+            for _, id in ipairs(state.loadout.weapons) do
+                if IsArmorItem(id) then
+                    local slot = GetArmorSlot(id)
+                    local anchor = ARMOR_ANCHOR[slot]
+                    hot[anchor[4]] = true
+                    labels[#labels + 1] = anchor
+                end
+            end
+        end
+
+        DrawFigure(cx, top, figH, hot)
+
+        for _, anchor in ipairs(labels) do
+            local ax, ay = cx + anchor[1] * figH, top + anchor[2] * figH
+            local lw, lh = U(86), U(22)
+            local lx, ly = w - lw - U(12), ay - lh / 2
+            surface.SetDrawColor(255, 74, 43, 200)
+            surface.DrawLine(ax, ay, lx, ay)
+            surface.DrawRect(ax - 2, ay - 2, 4, 4)
+            surface.SetDrawColor(11, 11, 12, 255)
+            surface.DrawRect(lx, ly, lw, lh)
+            K.Outline(lx, ly, lw, lh, Color(255, 255, 255, 90))
+            K.Text(anchor[3], "ZC_LO_Tiny", lx + lw / 2, ly + lh / 2, c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         end
     end
 
-    local backBtn = vgui.Create("DLabel", parentPanel)
-    backBtn:SetFont("ZCity_Menu_Settings_Small")
-    backBtn:SetTextColor(color_whitey)
-    backBtn:SetTall(MenuUnit(42))
-    backBtn:SetPos(MenuUnit(15), sh - MenuUnit(62))
-    SetupAnimatedLabel(backBtn, "<- Return", 0, 15)
-    function backBtn:DoClick()
-        surface.PlaySound(SOUND_SETTINGS_CLICK)
-        CloseToMainMenu(parentPanel)
+    listPanel = vgui.Create("DPanel", right)
+    listPanel:Dock(FILL)
+    listPanel:DockMargin(0, U(14), 0, 0)
+    listPanel.Paint = function(self, w, h)
+        K.Text("YOUR LOADOUT", "ZC_K_Kicker", 0, U(12), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        K.Text(Points() .. " / " .. config.maxPoints, "ZC_K_Kicker", w, U(12), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        K.Box(0, U(26), w, 1, c.line)
+        K.Box(0, U(25), U(26), 2, c.accent)
+
+        local rows = {}
+        local skill = config.skillsets and config.skillsets[state.loadout.skillset]
+        if skill and state.loadout.skillset ~= "none" then
+            rows[#rows + 1] = {"SKILLSET", skill.name, skill.cost}
+        end
+
+        local items = {}
+        for _, id in ipairs(state.loadout.weapons) do
+            if config.items[id] then items[#items + 1] = id end
+        end
+        local function catIndex(id)
+            for i, key in ipairs(CATEGORY_ORDER) do
+                if key == GetItemCategory(id) then return i end
+            end
+            return 99
+        end
+        table.sort(items, function(a, b)
+            local ca, cb = catIndex(a), catIndex(b)
+            if ca ~= cb then return ca < cb end
+            return config.items[a].cost > config.items[b].cost
+        end)
+        for _, id in ipairs(items) do
+            rows[#rows + 1] = {CATEGORY_NAME[GetItemCategory(id)], config.items[id].name, config.items[id].cost}
+            for _, addonId in ipairs(config.addonOrder[id] or {}) do
+                if IsSelected(addonId) then
+                    rows[#rows + 1] = {"ATTACHMENT", config.addons[addonId].name, config.addons[addonId].cost}
+                end
+            end
+        end
+
+        if #rows == 0 then
+            K.Text("NOTHING EQUIPPED YET", "ZC_K_Kicker", w / 2, U(70), c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            return
+        end
+
+        local avail = h - U(36)
+        local rowH = math.min(U(30), math.floor(avail / #rows))
+        local y = U(34)
+        for i, row in ipairs(rows) do
+            if i % 2 == 1 then K.Box(0, y, w, rowH - 2, Color(255, 255, 255, 8)) end
+            K.Text(row[1], "ZC_LO_Tiny", U(10), y + rowH / 2 - 1, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            K.Text(K.Fit(row[2], "ZC_K_Small", w - U(170)), "ZC_K_Small", U(104), y + rowH / 2 - 1, c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            K.Text(tostring(row[3]), "ZC_K_Small", w - U(10), y + rowH / 2 - 1, c.text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            y = y + rowH
+        end
     end
-    backBtn.Think = ThinkAnimatedLabel
-    backBtn.Paint = PaintAnimatedLabel
+
+    -- left column
+    local left = vgui.Create("DPanel", mainPanel)
+    left:Dock(FILL)
+    left.Paint = function() end
+
+    catBar = vgui.Create("DPanel", left)
+    catBar:Dock(TOP)
+    catBar:SetTall(U(40))
+    catBar:DockMargin(0, 0, 0, U(14))
+    catBar.Paint = function() end
+
+    info = vgui.Create("DPanel", left)
+    info:Dock(BOTTOM)
+    info:SetTall(U(120))
+    info:DockMargin(0, U(8), 0, 0)
+    info.Paint = function(self, w, h)
+        K.Text("ITEM INFO", "ZC_K_Kicker", 0, U(10), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        K.Box(0, U(24), w, 1, c.line)
+        K.Box(0, U(23), U(26), 2, c.accent)
+
+        if not focus then
+            K.Text("Hover over an item to see what it does.", "ZC_LO_Body", 0, U(42), c.dim)
+            return
+        end
+
+        K.Text(focus.name, "ZC_K_Text", 0, U(32), c.text)
+        K.Text(focus.cost .. " PTS", "ZC_K_Btn", w, U(44), c.accent, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        local lines = K.Wrap(focus.desc, "ZC_LO_Body", w, 3)
+        for i, line in ipairs(lines) do
+            K.Text(line, "ZC_LO_Body", 0, U(64) + (i - 1) * U(20), c.dim)
+        end
+    end
+
+    attach = vgui.Create("DPanel", left)
+    attach:Dock(BOTTOM)
+    attach:SetTall(U(112))
+    attach:DockMargin(0, U(8), 0, 0)
+    attach.Buttons = {}
+    attach.Paint = function(self, w, h)
+        local count = self.AttachParent and #self.Buttons or 0
+        local title = "ATTACHMENTS"
+        if self.AttachParent then
+            title = title .. " / " .. string.upper(self.AttachParent.name)
+        end
+        K.Text(title, "ZC_K_Kicker", 0, U(10), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        if self.AttachParent then
+            local on = 0
+            for _, btn in ipairs(self.Buttons) do
+                if IsSelected(btn.AddonId) then on = on + 1 end
+            end
+            K.Text(on .. " / " .. count, "ZC_K_Kicker", w, U(10), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        end
+        K.Box(0, U(24), w, 1, c.line)
+        K.Box(0, U(23), U(26), 2, c.accent)
+
+        if self.Hint then
+            K.Text(self.Hint, "ZC_K_Kicker", 0, U(52), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
+    end
+
+    attach.PerformLayout = function(self, w, h)
+        local n = #self.Buttons
+        if n == 0 then return end
+        local cols = math.min(n, 3)
+        local gap = U(8)
+        local bw = math.floor((w - gap * (cols - 1)) / cols)
+        local bh = U(34)
+        for i, btn in ipairs(self.Buttons) do
+            local col = (i - 1) % cols
+            local row = math.floor((i - 1) / cols)
+            btn:SetPos(col * (bw + gap), U(34) + row * (bh + gap))
+            btn:SetSize(bw, bh)
+        end
+    end
+
+    scroll = vgui.Create("DScrollPanel", left)
+    scroll:Dock(FILL)
+    K.SkinScroll(scroll)
+
+    grid = vgui.Create("DPanel", scroll)
+    grid:Dock(TOP)
+    grid.Cards = {}
+    grid.Paint = function() end
+    grid.PerformLayout = function(self, w, h)
+        local n = #self.Cards
+        if n == 0 then return end
+        local cols = w >= U(520) and 3 or 2
+        local gap = U(14)
+        local cw = math.floor((w - gap * (cols - 1)) / cols)
+        local ch = U(150)
+        for i, card in ipairs(self.Cards) do
+            local col = (i - 1) % cols
+            local row = math.floor((i - 1) / cols)
+            card:SetPos(col * (cw + gap), row * (ch + gap))
+            card:SetSize(cw, ch)
+        end
+        local rows = math.ceil(n / cols)
+        local total = rows * ch + (rows - 1) * gap + U(6)
+        if self:GetTall() ~= total then
+            self:SetTall(total)
+        end
+    end
+
+    -- -----------------------------------------------------------------------
+    -- Pieces that are rebuilt
+    -- -----------------------------------------------------------------------
+    SetFocus = function(id, isSkill)
+        if focus and focus.id == id and focus.isSkill == isSkill then return end
+
+        local source = isSkill and config.skillsets[id] or (config.items[id] or config.addons[id])
+        if not source then return end
+
+        focus = {
+            id = id,
+            isSkill = isSkill,
+            name = source.name,
+            cost = source.cost,
+            desc = GetItemDesc(config, id, isSkill),
+        }
+        RebuildAttach()
+    end
+
+    RebuildAttach = function()
+        for _, btn in ipairs(attach.Buttons) do
+            if IsValid(btn) then btn:Remove() end
+        end
+        attach.Buttons = {}
+        attach.AttachParent = nil
+        attach.Hint = nil
+
+        if not focus then
+            attach.Hint = "HOVER OR PICK AN ITEM TO SEE ITS ATTACHMENTS."
+            return
+        end
+        if focus.isSkill then
+            attach.Hint = "SKILLSETS HAVE NO ATTACHMENTS."
+            return
+        end
+
+        local order = config.addonOrder[focus.id]
+        if not order or #order == 0 then
+            attach.Hint = "THIS ITEM HAS NO ATTACHMENTS."
+            return
+        end
+
+        local parentId = focus.id
+        attach.AttachParent = {id = parentId, name = focus.name}
+
+        for _, addonId in ipairs(order) do
+            local addonInfo = config.addons[addonId]
+            if addonInfo then
+                local btn = vgui.Create("DButton", attach)
+                btn:SetText("")
+                btn:SetCursor("hand")
+                btn.AddonId = addonId
+                btn.Hover = 0
+                btn.Think = function(self)
+                    self.Hover = LerpFT(0.25, self.Hover, self:IsHovered() and 1 or 0)
+                end
+                btn.Paint = function(self, w, h)
+                    local on = IsSelected(addonId)
+                    local usable = IsSelected(parentId)
+                    local v = Lerp(self.Hover, 26, 40)
+                    surface.SetDrawColor(v, v, v + 2, 240)
+                    surface.DrawRect(0, 0, w, h)
+                    if on then K.Box(0, 0, U(3), h, c.accent) end
+
+                    local bx, bs = U(12), U(16)
+                    surface.SetDrawColor(255, 255, 255, usable and 120 or 50)
+                    K.Outline(bx, h / 2 - bs / 2, bs, bs, Color(255, 255, 255, usable and 130 or 50))
+                    if on then K.Box(bx + 3, h / 2 - bs / 2 + 3, bs - 6, bs - 6, c.accent) end
+
+                    local col = usable and c.text or c.dim
+                    K.Text(K.Fit(addonInfo.name, "ZC_K_Small", w - U(80)), "ZC_K_Small", bx + bs + U(10), h / 2, col, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    K.Text("+" .. addonInfo.cost, "ZC_K_Btn", w - U(10), h / 2, on and c.accent or c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                    return true
+                end
+                btn.DoClick = function()
+                    ToggleAddon(parentId, addonId)
+                end
+                table.insert(attach.Buttons, btn)
+            end
+        end
+        attach:InvalidateLayout(true)
+    end
+
+    BuildGrid = function()
+        for _, card in ipairs(grid.Cards) do
+            if IsValid(card) then card:Remove() end
+        end
+        grid.Cards = {}
+
+        local cat
+        for _, entry in ipairs(categories) do
+            if entry.key == catKey then cat = entry break end
+        end
+        if not cat then return end
+
+        for _, id in ipairs(cat.ids) do
+            local isSkill = cat.isSkill
+            local itemInfo = isSkill and config.skillsets[id] or config.items[id]
+
+            local card = vgui.Create("DButton", grid)
+            card:SetText("")
+            card:SetCursor("hand")
+            card.Hover = 0
+            card.Think = function(self)
+                self.Hover = LerpFT(0.25, self.Hover, self:IsHovered() and 1 or 0)
+            end
+            card.Paint = function(self, w, h)
+                local selected, blocked, tooCostly
+                if isSkill then
+                    selected = state.loadout.skillset == id
+                    local old = config.skillsets[state.loadout.skillset]
+                    tooCostly = not selected and (Points() + itemInfo.cost - (old and old.cost or 0) > config.maxPoints)
+                else
+                    selected = IsSelected(id)
+                    blocked = IsBlocked(id)
+                    tooCostly = not selected and (Points() + itemInfo.cost > config.maxPoints)
+                end
+                local dim = blocked or tooCostly
+
+                local infoH = U(54)
+                surface.SetDrawColor(26, 26, 28, 245)
+                surface.DrawRect(0, 0, w, h)
+                surface.SetDrawColor(14, 14, 16, 255)
+                surface.DrawRect(0, 0, w, h - infoH)
+
+                local artA = dim and 70 or 255
+                local mat = (not isSkill) and GetItemIcon(config, id)
+                if mat then
+                    DrawFitted(mat, U(14), U(10), w - U(28), h - infoH - U(20), artA)
+                else
+                    local glyph = isSkill and (id == "none" and "-" or string.upper(string.sub(itemInfo.name, 1, 1))) or string.upper(string.sub(itemInfo.name, 1, 1))
+                    K.Text(glyph, "ZC_K_Title", w / 2, (h - infoH) / 2, Color(255, 255, 255, dim and 30 or 70), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                end
+
+                K.Text(K.Fit(itemInfo.name, "ZC_LO_Name", w - U(84)), "ZC_LO_Name", U(12), h - infoH + U(18), dim and c.dim or c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                local sub
+                if isSkill then
+                    sub = id == "none" and "NO SPECIALTY" or "SKILLSET"
+                else
+                    sub = string.upper(CATEGORY_NAME[GetItemCategory(id)] or "")
+                end
+                K.Text(sub, "ZC_LO_Tiny", U(12), h - U(14), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+                local ptsCol = selected and c.accent or (dim and c.dim or c.text)
+                K.Text("PTS", "ZC_LO_Tiny", w - U(12), h - U(15), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                surface.SetFont("ZC_LO_Tiny")
+                local ptsW = surface.GetTextSize("PTS")
+                K.Text(tostring(itemInfo.cost), "ZC_LO_Pts", w - U(12) - ptsW - U(5), h - U(16), ptsCol, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+
+                if blocked then
+                    surface.SetDrawColor(11, 11, 12, 110)
+                    surface.DrawRect(0, 0, w, h)
+                    K.Text("CONFLICT", "ZC_LO_Tiny", w - U(10), U(14), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                end
+
+                if selected then
+                    K.Outline(0, 0, w, h, c.accent, 2)
+                    local tag = isSkill and "ACTIVE" or "EQUIPPED"
+                    surface.SetFont("ZC_LO_Tiny")
+                    local tw = surface.GetTextSize(tag)
+                    surface.SetDrawColor(255, 74, 43, 255)
+                    surface.DrawRect(w - tw - U(18), 2, tw + U(16), U(18))
+                    K.Text(tag, "ZC_LO_Tiny", w - U(10), 2 + U(9), c.ink, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                elseif self.Hover > 0.02 then
+                    K.Outline(0, 0, w, h, Color(255, 255, 255, 40 + 70 * self.Hover))
+                end
+                return true
+            end
+            card.OnCursorEntered = function()
+                SetFocus(id, isSkill)
+            end
+            card.DoClick = function()
+                SetFocus(id, isSkill)
+                if isSkill then
+                    PickSkillset(id)
+                else
+                    ToggleItem(id)
+                end
+            end
+
+            table.insert(grid.Cards, card)
+        end
+
+        grid:InvalidateLayout(true)
+        scroll:InvalidateLayout(true)
+        local vbar = scroll:GetVBar()
+        if IsValid(vbar) then vbar:SetScroll(0) end
+    end
+
+    BuildCatBar = function()
+        for _, child in ipairs(catBar:GetChildren()) do
+            child:Remove()
+        end
+
+        local x = 0
+        for _, cat in ipairs(categories) do
+            local btn = vgui.Create("DButton", catBar)
+            btn:SetText("")
+            btn:SetCursor("hand")
+            local label = CATEGORY_NAME[cat.key] or string.upper(cat.key)
+            surface.SetFont("ZC_K_Btn")
+            local tw = surface.GetTextSize(label)
+            btn:SetSize(tw + U(40), U(40))
+            btn:SetPos(x, 0)
+            x = x + btn:GetWide() + U(4)
+            btn.Hover = 0
+            btn.Think = function(self)
+                self.Hover = LerpFT(0.25, self.Hover, self:IsHovered() and 1 or 0)
+            end
+            btn.Paint = function(self, w, h)
+                local active = catKey == cat.key
+                local v = active and 30 or Lerp(self.Hover, 20, 32)
+                surface.SetDrawColor(v, v, v + 2, 245)
+                surface.DrawRect(0, 0, w, h)
+                if active then K.Box(0, h - 2, w, 2, c.accent) end
+                K.Text(label, "ZC_K_Btn", w / 2, h / 2 - 1, active and c.text or c.label, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                if CategoryHasSelected(cat) then
+                    K.Box(w - U(11), U(7), U(5), U(5), c.accent)
+                end
+                return true
+            end
+            btn.DoClick = function()
+                surface.PlaySound(K.SoundClick)
+                SetCategory(cat.key)
+            end
+        end
+    end
+
+    SetCategory = function(key)
+        catKey = key
+        lastCategory[roleId] = key
+        focus = nil
+        BuildGrid()
+        RebuildAttach()
+    end
+
+    SetRole = function(id)
+        roleId = id
+        hg.LoadoutLastRole = id
+
+        local isTraits = id == "traits"
+        traitsPanel:SetVisible(isTraits)
+        mainPanel:SetVisible(not isTraits)
+        presetBtn:SetVisible(not isTraits)
+        resetBtn:SetVisible(not isTraits)
+        saveBtn:SetVisible(not isTraits)
+
+        if isTraits then
+            config, state = nil, nil
+            return
+        end
+
+        config = RoleConfigs[id]
+        state = RoleState[id]
+        state.loadout = SanitizeLoadout(config, state.loadout)
+        categories = GetCategories(config)
+
+        catKey = lastCategory[id]
+        local found = false
+        for _, entry in ipairs(categories) do
+            if entry.key == catKey then found = true end
+        end
+        if not found then catKey = categories[1] and categories[1].key end
+
+        focus = nil
+        BuildCatBar()
+        BuildGrid()
+        RebuildAttach()
+    end
+
+    SetRole(roleId)
 end
 
 hg.DrawTraitorLoadout = hg.DrawLoadoutMenu

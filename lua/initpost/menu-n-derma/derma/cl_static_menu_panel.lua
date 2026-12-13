@@ -235,6 +235,7 @@ local Selects = {
     {Title = "Information", Docked = true, Func = function(luaMenu, pp) (hg.StaticMenu.DrawInformation or hg.DrawInformation)(pp) end},
     {Title = "Loadout",
     GamemodeOnly = true,
+    Docked = true,
     Func = function(luaMenu, pp)
         if hg.DrawLoadoutMenu then
             hg.DrawLoadoutMenu(pp)

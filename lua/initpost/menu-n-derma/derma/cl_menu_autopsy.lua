@@ -194,6 +194,10 @@ local DUMMY = {
     },
 }
 
+-- shared with the loadout screen, which draws the same figure
+hg.StaticMenu = hg.StaticMenu or {}
+hg.StaticMenu.DummyParts = DUMMY
+
 -- The dummy has no separate neck or pelvis: the neck counts as head, stomach and pelvis share the middle piece.
 -- (the figure faces the viewer, so the subject's left side is on the viewer's right)
 local MARKER_POS = {
