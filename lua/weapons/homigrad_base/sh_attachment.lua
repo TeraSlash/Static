@@ -952,12 +952,7 @@ if CLIENT then
 		frame:SlideDown(0.5)
 	end
 
-	-- the attachments live in the Inventory window now (hg_get_attachments opens it on that section)
 	concommand.Add("hg_get_attachments", function(ply, cmd, args)
-		if hg.GearMenu and hg.GearMenu.Open then
-			hg.GearMenu.Open("attachments")
-		else
-			CreateMenu()
-		end
+		CreateMenu()
 	end)
 end

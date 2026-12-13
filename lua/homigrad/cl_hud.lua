@@ -567,11 +567,6 @@ local function DrawStaticRadialCursor(mx, my, alpha, s)
 end
 
 local function CreateRadialMenu(options_arg, bAutoClose)
-	-- the inventory window (cl_gear_menu.lua) is the radial menu now; it also shows the sub-menus
-	if hg.GearMenu and hg.GearMenu.HandleRadial then
-		return hg.GearMenu.HandleRadial(options_arg)
-	end
-
 	local sizeX, sizeY = ScrW(), ScrH()
 	hg.radialOptions = {}
 	local paining = lply.organism and lply.organism.pain and (lply.organism.pain > 100 or lply.organism.brain > 0.2) or false
