@@ -168,17 +168,17 @@ local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.55, 0.35   -- how much of a camera turn the
 local LAG_MAX_HIP, LAG_MAX_ADS = 9, 3.5         -- the most it can trail (degrees)
 local LAG_W_HIP, LAG_W_ADS, LAG_Z = 9, 11, 0.7  -- how fast it catches up / how much it overshoots
 local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
-local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK = 2.8, 2.4, 0.8, 0.9  -- size of one hip shot (degrees / units)
+local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK, KICK_UP = 3.4, 2.4, 0.8, 0.9, 0.45  -- size of one hip shot (degrees / units)
 local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
 local KICK_PISTOL_MUL = 1.5                      -- pistols kick harder
-local KICK_PITCH_MAX, KICK_ROLL_MAX, KICK_BACK_MAX = 9, 8, 3
+local KICK_PITCH_MAX, KICK_ROLL_MAX, KICK_BACK_MAX, KICK_UP_MAX = 10, 8, 3, 1.5
 local KICK_IMPULSE = 1 / 0.48                     -- spring speed that gives a shot its full size
 local NEW_POS_MUL = 0.2
 
 local ns = {
     amp = 0, lastTime = 0,
     lagP = 0, lagY = 0, lagVP = 0, lagVY = 0,
-    kP = 0, kY = 0, kR = 0, kB = 0, kVP = 0, kVY = 0, kVR = 0, kVB = 0,
+    kP = 0, kY = 0, kR = 0, kB = 0, kU = 0, kVP = 0, kVY = 0, kVR = 0, kVB = 0, kVU = 0,
     lastWep = nil, lastShot = nil, eyeP = nil, eyeY = nil,
 }
 
@@ -214,6 +214,7 @@ local function NewGunSway(wep)
                 ns.kVR = ns.kVR + KICK_ROLL * k * KICK_W * KICK_IMPULSE * math.Rand(0.7, 1.2)   -- rolls the same way each time
                 ns.kVY = ns.kVY + KICK_YAW * k * KICK_W * KICK_IMPULSE * math.Rand(-1, 1)
                 ns.kVB = ns.kVB - KICK_BACK * k * KICK_W * KICK_IMPULSE                         -- slides back
+                ns.kVU = ns.kVU + KICK_UP * k * KICK_W * KICK_IMPULSE                           -- whole gun (stock too) lifts slightly
                 -- the camera lifts a little with it (hg_sway_shake, 0 = off)
                 local shake = hg_sway_shake:GetFloat() * mul
                 if shake > 0 and isfunction(ViewPunch2) then
@@ -247,10 +248,12 @@ local function NewGunSway(wep)
             ns.kY, ns.kVY = Spring(ns.kY, ns.kVY, KICK_W, KICK_Z, h)
             ns.kR, ns.kVR = Spring(ns.kR, ns.kVR, KICK_W, KICK_Z, h)
             ns.kB, ns.kVB = Spring(ns.kB, ns.kVB, KICK_W, KICK_Z, h)
+            ns.kU, ns.kVU = Spring(ns.kU, ns.kVU, KICK_W, KICK_Z, h)
         end
         ns.kP = math.Clamp(ns.kP, -KICK_PITCH_MAX, KICK_PITCH_MAX)
         ns.kR = math.Clamp(ns.kR, -KICK_ROLL_MAX, KICK_ROLL_MAX)
         ns.kB = math.Clamp(ns.kB, -KICK_BACK_MAX, KICK_BACK_MAX)
+        ns.kU = math.Clamp(ns.kU, -KICK_UP_MAX, KICK_UP_MAX)
 
         -- passive drift amplitude (fades in / out)
         local idle = 0
@@ -261,14 +264,14 @@ local function NewGunSway(wep)
         ns.amp = Lerp(math.Clamp(dt * 4, 0, 1), ns.amp, idle)
     end
 
-    if ns.amp < 0.0001 and math.abs(ns.lagP) + math.abs(ns.lagY) + math.abs(ns.kP) + math.abs(ns.kR) + math.abs(ns.kB) < 0.002 then return end
+    if ns.amp < 0.0001 and math.abs(ns.lagP) + math.abs(ns.lagY) + math.abs(ns.kP) + math.abs(ns.kR) + math.abs(ns.kB) + math.abs(ns.kU) < 0.002 then return end
 
     local p, y = Wave(now)
     p, y = p * ns.amp, y * ns.amp
     local pitch = p + ns.lagP + ns.kP
     local yaw = y + ns.lagY + ns.kY
     local roll = y * 0.25 - ns.lagY * 0.3 + ns.kR  -- banks a little into a turn
-    return Angle(pitch, yaw, roll), Vector(ns.kB, (y + ns.lagY) * NEW_POS_MUL, (p + ns.lagP) * NEW_POS_MUL)
+    return Angle(pitch, yaw, roll), Vector(ns.kB, (y + ns.lagY) * NEW_POS_MUL, (p + ns.lagP) * NEW_POS_MUL + ns.kU)
 end
 
 -- the weapon base asks this: returns an angle offset and a position offset for the gun (or nothing)
