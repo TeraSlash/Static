@@ -289,10 +289,14 @@ local function NewGunSway(wep)
     local lmax = (ns.zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(hg_sway_mul:GetFloat(), 1)
     local lagP = lmax * math.tanh(ns.lagP / lmax)
     local lagY = lmax * math.tanh(ns.lagY / lmax)
-    local pitch = p + lagP + ns.kP
-    local yaw = y + lagY + ns.kY
+    local pitch = p + lagP + ns.kP   -- + = muzzle down, - = muzzle up
+    local yaw = y + lagY + ns.kY     -- + = muzzle to the left
     local roll = y * 0.25 - lagY * 0.15 + ns.kR  -- banks a little into a turn
-    return Angle(pitch, yaw, roll), Vector(ns.kB, (y + lagY) * NEW_POS_MUL, (p + lagP) * NEW_POS_MUL + ns.kU)
+    -- NOTE: the weapon base applies AdditionalAng2 / AdditionalPos2 in a frame that is rolled 90 degrees, so the slots are
+    --   Ang2: [1] = sideways (+ = muzzle right), [2] = up/down (+ = muzzle down), [3] = roll
+    --   Pos2: [1] = forward/back, [2] = up/down (+ = down), [3] = sideways (+ = left)
+    -- (the walk bob in the base uses them the same way)
+    return Angle(-yaw, pitch, roll), Vector(ns.kB, (p + lagP) * NEW_POS_MUL - ns.kU, (y + lagY) * NEW_POS_MUL)
 end
 
 -- the weapon base asks this: returns an angle offset and a position offset for the gun (or nothing)
