@@ -90,6 +90,8 @@ function SWEP:DrawWorldModel2(nodraw)
 
 	WorldModel:SetupBones()
 
+	if hg.ApplyWeaponSkin then hg.ApplyWeaponSkin(self, WorldModel) end
+
 	if self.AfterDrawModel then
 		self:AfterDrawModel(WorldModel,nodraw)
 	end

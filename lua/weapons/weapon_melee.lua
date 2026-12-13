@@ -457,6 +457,8 @@ if CLIENT then
 		end
 
         WorldModel:SetupBones()
+
+        if hg.ApplyWeaponSkin then hg.ApplyWeaponSkin(self, WorldModel) end
         
         if IsValid(owner) and !inuse then
             local bon = ent:LookupBone("ValveBiped.Bip01_R_Hand")

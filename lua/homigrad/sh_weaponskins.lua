@@ -10,15 +10,18 @@
 -- materials/static/skins and add an entry to the list below.
 --
 -- The skin textures are one UV atlas of the gun, so the skin replaces the model's gun materials:
---   * "slots"  the sub-material numbers (0-based) to replace, if the weapon has fixed ones
---   * "match"  otherwise every material with one of these words in its name
---   * neither: every material that is not excluded (hands, glass, lasers ...)
+--   * "slotMaterials"  {[sub-material number (0-based)] = material}: a different material per slot
+--   * "materials"      {[last part of the model's material name] = material}: a different material per named material
+--                      (materials of the model that are not listed keep their look)
+--   * "slots"          the sub-material numbers (0-based) that get "material"
+--   * "match"          otherwise every material with one of these words in its name gets "material"
+--   * none of them:    every material that is not excluded (hands, glass, lasers ...) gets "material"
 -- Console command hg_skin_debug (client): prints the material names of the weapon in your hands.
 
 hg = hg or {}
 
 hg.WeaponSkins = {
-    order = {"deagle_red", "walther_tan"},
+    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak"},
     list = {
         ["deagle_red"] = {
             name = "Red Deagle",
@@ -41,6 +44,46 @@ hg.WeaponSkins = {
             slots = {1},
             desc = "Tan and gunmetal finish for the Walther P22.",
         },
+        ["walther_redline"] = {
+            name = "Redline Walther",
+            weapon = "weapon_p22",
+            weaponName = "Walther P22",
+            preview = "static/skins/walther_redline_ui",
+            slotMaterials = {
+                [1] = "static/skins/walther_redline_black",
+                [0] = "static/skins/walther_redline_red",
+            },
+            desc = "Blacked-out frame with red parts for the Walther P22.",
+        },
+        ["usp_stars"] = {
+            name = "Starfall USP",
+            weapon = "weapon_hk_usp",
+            weaponName = "HK USP",
+            preview = "static/skins/usp_stars_ui",
+            -- the USP model has three materials (named after the files of the stock content)
+            materials = {
+                ["usp_weapon"] = "static/skins/usp_stars_weapon",
+                ["usp_match"] = "static/skins/usp_stars_match",
+                ["usp_suppressor"] = "static/skins/usp_stars_suppressor",
+            },
+            desc = "Pink star-field finish for the HK USP.",
+        },
+        ["knife_cyan"] = {
+            name = "Cyan Bayonet",
+            weapon = "weapon_combatknife",
+            weaponName = "M7 Bayonet",
+            material = "static/skins/knife_cyan",
+            preview = "static/skins/knife_cyan_ui",
+            desc = "Cyan finish for the M7 Bayonet.",
+        },
+        ["medkit_steak"] = {
+            name = "Steak Dinner",
+            weapon = "weapon_medkit_sh",
+            weaponName = "Medkit",
+            material = "static/skins/medkit_steak",
+            preview = "static/skins/medkit_steak_ui",
+            desc = "Green medkit with a steak dinner on the lid.",
+        },
     },
 }
 
@@ -60,12 +103,17 @@ end
 if SERVER then
     util.AddNetworkString("hg_weapon_skins_apply")
 
-    resource.AddFile("materials/static/skins/deagle_red.vtf")
-    resource.AddFile("materials/static/skins/deagle_red.vmt")
-    resource.AddFile("materials/static/skins/deagle_red_ui.vmt")
-    resource.AddFile("materials/static/skins/walther_tan.vtf")
-    resource.AddFile("materials/static/skins/walther_tan.vmt")
-    resource.AddFile("materials/static/skins/walther_tan_ui.vmt")
+    for _, file_name in ipairs({
+        "deagle_red.vtf", "deagle_red.vmt", "deagle_red_ui.vmt",
+        "walther_tan.vtf", "walther_tan.vmt", "walther_tan_ui.vmt",
+        "walther_redline_black.vtf", "walther_redline_black.vmt", "walther_redline_red.vtf", "walther_redline_red.vmt", "walther_redline_ui.vmt",
+        "usp_stars_weapon.vtf", "usp_stars_weapon.vmt", "usp_stars_match.vtf", "usp_stars_match.vmt",
+        "usp_stars_suppressor.vtf", "usp_stars_suppressor.vmt", "usp_stars_ui.vmt",
+        "knife_cyan.vtf", "knife_cyan.vmt", "knife_cyan_ui.vmt",
+        "medkit_steak.vtf", "medkit_steak.vmt", "medkit_steak_ui.vmt",
+    }) do
+        resource.AddFile("materials/static/skins/" .. file_name)
+    end
 
     -- the skin this player wants on this weapon ("" = none)
     local function SkinFor(ply, wep)
@@ -114,22 +162,28 @@ local function ExcludedMaterial(name)
     return false
 end
 
+-- the model the weapon is drawn with in the hands (the atlas is made for it; the plain pickup model keeps its own look)
+local function SkinnableModel(wep)
+    return string.lower(wep.WorldModelFake or wep.WorldModelReal or wep.WorldModel or "")
+end
+
+local function LastPart(name)
+    return string.lower(string.match(name, "([^/\\]+)$") or name)
+end
+
 -- puts (or takes off) the weapon's skin on its world model; cheap when nothing changed
 function hg.ApplyWeaponSkin(wep, model)
     if not IsValid(wep) or not IsValid(model) then return end
 
     local id = wep:GetNWString("StaticSkin", "")
     local def = id ~= "" and hg.WeaponSkins.list[id] or nil
+    local modelName = string.lower(model:GetModel() or "")
 
-    -- the atlas is made for the model the weapon uses in the hands; the plain pickup model keeps its own look
-    if def then
-        local wanted = string.lower(wep.WorldModelFake or wep.WorldModel or "")
-        if def.weapon ~= wep:GetClass() or string.lower(model:GetModel() or "") ~= wanted then
-            def = nil
-        end
+    if def and (def.weapon ~= wep:GetClass() or modelName ~= SkinnableModel(wep)) then
+        def = nil
     end
 
-    local key = def and id or ""
+    local key = def and (id .. "|" .. modelName) or ""
     if model.StaticSkinApplied == key then return end
     model.StaticSkinApplied = key
 
@@ -141,38 +195,52 @@ function hg.ApplyWeaponSkin(wep, model)
     end
     if not def then return end
 
-    local picked = {}
-    if def.slots then
-        for _, i in ipairs(def.slots) do picked[#picked + 1] = i end
+    local assign = {} -- {sub-material number, material}
+    if def.slotMaterials then
+        for i, mat in pairs(def.slotMaterials) do assign[#assign + 1] = {i, mat} end
+    elseif def.materials then
+        for i, name in ipairs(model:GetMaterials()) do
+            local mat = def.materials[LastPart(name)]
+            if mat then assign[#assign + 1] = {i - 1, mat} end
+        end
     else
-        local names = model:GetMaterials()
-        if def.match then
-            for i, name in ipairs(names) do
-                local lower = string.lower(name)
-                if not ExcludedMaterial(lower) then
-                    for _, word in ipairs(def.match) do
-                        if string.find(lower, word, 1, true) then picked[#picked + 1] = i - 1 break end
+        local picked = {}
+        if def.slots then
+            for _, i in ipairs(def.slots) do picked[#picked + 1] = i end
+        else
+            local names = model:GetMaterials()
+            if def.match then
+                for i, name in ipairs(names) do
+                    local lower = string.lower(name)
+                    if not ExcludedMaterial(lower) then
+                        for _, word in ipairs(def.match) do
+                            if string.find(lower, word, 1, true) then picked[#picked + 1] = i - 1 break end
+                        end
                     end
                 end
             end
-        end
-        if #picked == 0 then
-            for i, name in ipairs(names) do
-                if not ExcludedMaterial(string.lower(name)) then picked[#picked + 1] = i - 1 end
+            if #picked == 0 then
+                for i, name in ipairs(names) do
+                    if not ExcludedMaterial(string.lower(name)) then picked[#picked + 1] = i - 1 end
+                end
             end
         end
+        for _, i in ipairs(picked) do assign[#assign + 1] = {i, def.material} end
     end
 
-    for _, i in ipairs(picked) do
-        model:SetSubMaterial(i, def.material)
+    local used = {}
+    for _, a in ipairs(assign) do
+        model:SetSubMaterial(a[1], a[2])
+        used[#used + 1] = a[1]
     end
-    model.StaticSkinSlots = picked
+    model.StaticSkinSlots = used
 end
 
 concommand.Add("hg_skin_debug", function()
     local wep = IsValid(LocalPlayer()) and LocalPlayer():GetActiveWeapon()
-    if not IsValid(wep) or not wep.GetWM then print("hold a weapon first") return end
-    local model = wep:GetWM()
+    if not IsValid(wep) then print("hold a weapon first") return end
+    local model = wep.GetWM and wep:GetWM()
+    if not IsValid(model) and modelshuy then model = modelshuy[wep.Model or wep.WorldModel] end -- medkits and the like
     if not IsValid(model) then print("no world model") return end
     print("weapon", wep:GetClass(), "model", model:GetModel(), "skin", wep:GetNWString("StaticSkin", ""))
     for i, name in ipairs(model:GetMaterials()) do
