@@ -3,19 +3,19 @@ local APmodule = hg.Appearance
 local PANEL = {}
 
 local colors = {}
-colors.secondary = Color(25,25,28,195)
+colors.secondary = Color(26,26,28,195)
 colors.mainText = Color(255,255,255,255)
 colors.secondaryText = Color(45,45,45,125)
-colors.selectionBG = Color(86,86,92,225)
-colors.highlightText = Color(120,35,35)
-colors.presetBG = Color(35,35,45,220)
-colors.presetBorder = Color(80,80,100,255)
-colors.presetHover = Color(50,50,65,240)
-colors.scrollbarBG = Color(20,20,23,200)
-colors.scrollbarGrip = Color(70,70,90,255)
-colors.scrollbarGripHover = Color(100,100,130,255)
-colors.scrollbarBorder = Color(100,100,120,200)
-colors.previewBorder = Color(255,200,50,255)
+colors.selectionBG = Color(58,58,60,225)
+colors.highlightText = Color(255,74,43)
+colors.presetBG = Color(26,26,28,220)
+colors.presetBorder = Color(80,78,76,255)
+colors.presetHover = Color(50,50,52,240)
+colors.scrollbarBG = Color(20,20,21,200)
+colors.scrollbarGrip = Color(70,68,66,255)
+colors.scrollbarGripHover = Color(255,74,43,255)
+colors.scrollbarBorder = Color(100,98,96,200)
+colors.previewBorder = Color(255,74,43,255)
 
 local presetsDir = "zcity/appearances/presets/"
 local SOUND_APPEARANCE_SUCCESS = "ui/rem_success.wav"
@@ -118,7 +118,7 @@ local function CreateStyledScrollPanel(parent)
     return scroll
 end
 
-local clr_ico, clr_menu = Color(30, 30, 33, 255), Color(15, 15, 17, 250)
+local clr_ico, clr_menu = Color(26, 26, 28, 255), Color(11, 11, 12, 250)
 local function CreateStyledAccessoryMenu(parent, title)
     local menu = vgui.Create("DFrame")
     menu:SetTitle(title or "")
@@ -229,7 +229,7 @@ local function CreateStyledAccessoryMenu(parent, title)
         
         function ico:Paint(w, h)
             local borderCol = self.bIsHovered and colors.scrollbarGripHover or colors.scrollbarBorder
-            draw.RoundedBox(4, 0, 0, w, h, Color(30, 30, 33, 255))
+            draw.RoundedBox(4, 0, 0, w, h, Color(26, 26, 28, 255))
             surface.SetDrawColor(borderCol)
             surface.DrawOutlinedRect(0, 0, w, h, 1)
             
@@ -315,9 +315,10 @@ end
 hook.Add("OnScreenSizeChanged", "ZCity_Appearance_UIFonts", CreateAppearanceFonts)
 CreateAppearanceFonts()
 
-local ap_panel = Color(20, 20, 22, 248)
-local ap_text = Color(238, 238, 241)
-local ap_text_dim = Color(154, 154, 160)
+-- palette from the logo sheet: warm black #0B0B0C, ink #1A1A1C, paper #EDEDED, signal red #FF4A2B
+local ap_panel = Color(11, 11, 12, 248)
+local ap_text = Color(237, 237, 237)
+local ap_text_dim = Color(154, 152, 148)
 
 local function DrawSlanted(x, y, w, h)
     draw.NoTexture()
@@ -626,10 +627,10 @@ local function CreateAppearanceTextButton(pParent, strTitle, fnClick, fnIsActive
         local wTop = (self.Root.EdgeTop or w) + SLOPE * ly - S(19) - lx
 
         local hl = math.max(self.HoverLerp or 0, (self.ActiveLerp or 0) * 0.85)
-        surface.SetDrawColor(Lerp(hl, 33, 55), Lerp(hl, 35, 58), Lerp(hl, 41, 68), 238)
+        surface.SetDrawColor(Lerp(hl, 26, 50), Lerp(hl, 26, 50), Lerp(hl, 28, 52), 238)
         DrawSlanted(0, 0, wTop, h)
         if hl > 0.01 then
-            surface.SetDrawColor(255, 255, 255, 255 * hl)
+            surface.SetDrawColor(255, 74, 43, 255 * hl)
             surface.DrawRect(0, 0, S(3), h)
         end
 
@@ -755,7 +756,7 @@ local function BuildPager(footer, K, getState, go, leftText)
             local a = usable and (hot and 255 or 200) or 70
             if hot then
                 draw.NoTexture()
-                surface.SetDrawColor(255, 255, 255, 22)
+                surface.SetDrawColor(255, 74, 43, 30)
                 local pts = {}
                 for i = 0, 31 do
                     local ang = (i / 32) * math.pi * 2
@@ -767,8 +768,10 @@ local function BuildPager(footer, K, getState, go, leftText)
                 surface.DrawPoly(rev)
             end
             draw.NoTexture()
-            CircleOutline(w / 2, h / 2, w / 2 - 2, Color(255, 255, 255, a), 2)
-            DrawTriangle(w / 2 + (pointRight and U(2) or -U(2)), h / 2, U(18), pointRight, Color(255, 255, 255, a))
+            local rc, gc, bc = 255, 255, 255
+            if hot then rc, gc, bc = 255, 74, 43 end
+            CircleOutline(w / 2, h / 2, w / 2 - 2, Color(rc, gc, bc, a), 2)
+            DrawTriangle(w / 2 + (pointRight and U(2) or -U(2)), h / 2, U(18), pointRight, Color(rc, gc, bc, a))
             return true
         end
         btn.DoClick = function()
@@ -812,17 +815,17 @@ local function BuildAppearancePage(page, menu)
 
     page.Paint = function(this, w, h)
         -- the plate (leans the same way as the esc menu bars), its light edge, a soft light behind the cards
-        surface.SetDrawColor(14, 14, 16, 246)
+        surface.SetDrawColor(11, 11, 12, 246)
         K.Poly({{x = regionW, y = 0}, {x = w, y = 0}, {x = w, y = h}, {x = plateEdge(h), y = h}})
         surface.SetMaterial(gradDown)
-        surface.SetDrawColor(34, 34, 40, 110)
+        surface.SetDrawColor(26, 26, 28, 110)
         -- in strips that start at the leaning edge (a plain rectangle also tinted the triangle left of the edge)
         for y = 0, h - 1, 8 do
             local x = math.floor(plateEdge(y))
             local sh = math.min(8, h - y)
             surface.DrawTexturedRectUV(x, y, w - x, sh, 0, y / h, 1, (y + sh) / h)
         end
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(255, 74, 43, 255)
         K.Poly({{x = regionW, y = 0}, {x = regionW + U(4), y = 0}, {x = plateEdge(h) + U(4), y = h}, {x = plateEdge(h), y = h}})
     end
 
@@ -1202,10 +1205,10 @@ local function BuildAppearancePage(page, menu)
             local viewH = h - LABEL_H
 
             -- picture area: dark with a soft light behind the item
-            surface.SetDrawColor(18, 18, 21, 255)
+            surface.SetDrawColor(14, 14, 15, 255)
             surface.DrawRect(0, 0, w, viewH)
             surface.SetMaterial(gradDown)
-            surface.SetDrawColor(60, 60, 68, 70 + 60 * hl)
+            surface.SetDrawColor(66, 60, 56, 70 + 60 * hl)
             surface.DrawTexturedRect(0, 0, w, viewH)
 
             if opts.icon then
@@ -1217,7 +1220,7 @@ local function BuildAppearancePage(page, menu)
 
             if opts.isNone then
                 local cx, cy, r = w / 2, viewH / 2, math.min(w, viewH) * 0.24
-                surface.SetDrawColor(150, 150, 156, 255)
+                surface.SetDrawColor(150, 148, 144, 255)
                 local steps = 28
                 for i = 0, steps - 1, 2 do
                     local a1, a2 = (i / steps) * math.pi * 2, ((i + 1) / steps) * math.pi * 2
@@ -1230,7 +1233,7 @@ local function BuildAppearancePage(page, menu)
 
             -- label band
             local v = Lerp(math.max(al, hl * 0.5), 32, 46)
-            surface.SetDrawColor(v, v, v + 3, 255)
+            surface.SetDrawColor(v, v, v + 2, 255)
             surface.DrawRect(0, viewH, w, LABEL_H)
             K.Text(K.Fit(opts.title or "", "ZC_AP2_Card", w - U(24)), "ZC_AP2_Card", U(12), viewH + U(22), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             if opts.subtitle and opts.subtitle ~= "" then
@@ -1241,7 +1244,7 @@ local function BuildAppearancePage(page, menu)
         function card:PaintOver(w, h)
             local a = self.ActiveLerp or 0
             if a > 0.01 then
-                surface.SetDrawColor(255, 255, 255, 255 * a)
+                surface.SetDrawColor(255, 74, 43, 255 * a)
                 local t = U(2)
                 surface.DrawRect(0, 0, w, t)
                 surface.DrawRect(0, h - t, w, t)
@@ -1251,9 +1254,9 @@ local function BuildAppearancePage(page, menu)
                 local tw = surface.GetTextSize("EQUIPPED")
                 local tagW, tagH = tw + U(18), U(18)
                 surface.DrawRect(w - tagW - t, t, tagW, tagH)
-                K.Text("EQUIPPED", "ZC_AP2_Cap", w - tagW / 2 - t, t + tagH / 2, Color(12, 12, 14, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                K.Text("EQUIPPED", "ZC_AP2_Cap", w - tagW / 2 - t, t + tagH / 2, Color(11, 11, 12, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
             elseif (self.HoverLerp or 0) > 0.01 then
-                surface.SetDrawColor(255, 255, 255, 90 * self.HoverLerp)
+                surface.SetDrawColor(255, 74, 43, 150 * self.HoverLerp)
                 surface.DrawOutlinedRect(0, 0, w, h, 1)
             end
         end
@@ -1529,7 +1532,7 @@ local function BuildAppearancePage(page, menu)
         end
         if ui.Unsaved then
             local pulse = 150 + 105 * (0.5 + 0.5 * math.sin(CurTime() * 4))
-            surface.SetDrawColor(255, 255, 255, pulse)
+            surface.SetDrawColor(255, 74, 43, pulse)
             surface.DrawRect(w - U(168), h / 2 - U(3), U(6), U(6))
             K.Text("UNSAVED CHANGES", "ZC_K_Kicker", w - U(156), h / 2, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
@@ -1554,7 +1557,7 @@ local function BuildAppearancePage(page, menu)
     showcaseTitle:SetVisible(false)
     showcaseTitle.Paint = function(this, w, h)
         K.Text("SHOWCASE", "ZC_AP2_Showcase", U(2), h / 2 - U(6), color_white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(255, 74, 43, 255)
         surface.DrawRect(U(4), h - U(10), U(120), U(4))
         K.Text(ui.CountText or "", "ZC_K_Kicker", w - U(2), h - U(16), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
     end
@@ -1597,11 +1600,11 @@ local function BuildAppearancePage(page, menu)
         btn.Paint = function(this, w, h)
             local hl = math.max(this.Hover or 0, this.Active or 0)
             local slant = U(7)
-            local v = Lerp(hl, 24, 52)
-            surface.SetDrawColor(v, v, v + 3, 240)
+            local v = Lerp(hl, 24, 50)
+            surface.SetDrawColor(v, v, v + 2, 240)
             K.Slanted(0, 0, w, h, slant)
             if (this.Active or 0) > 0.01 then
-                surface.SetDrawColor(255, 255, 255, 255 * this.Active)
+                surface.SetDrawColor(255, 74, 43, 255 * this.Active)
                 surface.DrawRect(0, h - U(3), w - slant, U(3))
             end
             local t = Lerp(hl, 170, 255)
@@ -1643,10 +1646,10 @@ local function BuildAppearancePage(page, menu)
                 local slant = U(6)
                 local selected = ui.Sub == index
                 if selected then
-                    surface.SetDrawColor(236, 236, 240, 255)
+                    surface.SetDrawColor(255, 74, 43, 255)
                 else
                     local v = Lerp(this.Hover, 26, 46)
-                    surface.SetDrawColor(v, v, v + 3, 240)
+                    surface.SetDrawColor(v, v, v + 2, 240)
                 end
                 K.Slanted(0, 0, w, h, slant)
                 K.Text(string.upper(name), "ZC_AP2_Sub", w / 2 - slant / 2, h / 2, selected and c.ink or c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -1693,10 +1696,10 @@ local function BuildAppearancePage(page, menu)
         pop:SetPos(math.Clamp(ax + anchor:GetWide() - pw, U(10), ScrW() - pw - U(10)), math.min(ay, ScrH() - ph - U(10)))
         pop:MoveToFront()
         pop.Paint = function(this, w, h)
-            surface.SetDrawColor(14, 14, 16, 252)
+            surface.SetDrawColor(11, 11, 12, 252)
             surface.DrawRect(0, 0, w, h)
             K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
-            surface.SetDrawColor(255, 255, 255, 255)
+            surface.SetDrawColor(255, 74, 43, 255)
             surface.DrawRect(0, 0, w, U(3))
             K.Text("COLOUR", "ZC_K_Kicker", U(18), U(26), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
@@ -1854,10 +1857,10 @@ local function BuildAppearancePage(page, menu)
         pop:SetPos(math.Clamp(ax + anchor:GetWide() - pw, U(10), ScrW() - pw - U(10)), math.min(ay, ScrH() - ph - U(10)))
         pop:MoveToFront()
         pop.Paint = function(this, w, h)
-            surface.SetDrawColor(14, 14, 16, 252)
+            surface.SetDrawColor(11, 11, 12, 252)
             surface.DrawRect(0, 0, w, h)
             K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
-            surface.SetDrawColor(255, 255, 255, 255)
+            surface.SetDrawColor(255, 74, 43, 255)
             surface.DrawRect(0, 0, w, U(3))
             K.Text("BODYGROUPS", "ZC_K_Kicker", U(18), U(28), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             if #groups == 0 then
@@ -1907,7 +1910,7 @@ local function BuildAppearancePage(page, menu)
             row:SetPos(U(12), U(52) + (index - 1) * rowH)
             row:SetSize(pw - U(24), rowH - U(8))
             row.Paint = function(this, w, h)
-                surface.SetDrawColor(30, 30, 33, 235)
+                surface.SetDrawColor(26, 26, 28, 235)
                 surface.DrawRect(0, 0, w, h)
                 K.Text(number .. ".  " .. K.Fit(group.name, "ZC_K_Kicker", U(130)), "ZC_K_Kicker", U(14), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 if count == 0 then
@@ -1920,7 +1923,7 @@ local function BuildAppearancePage(page, menu)
                 local pe = IsValid(menu.previewModel) and menu.previewModel:GetEntity() or nil
                 local chosen = ui.AppearanceTable.ABodygroups and ui.AppearanceTable.ABodygroups[group.bg]
                 local mismatch = chosen and group.idx[i] and group.id and IsValid(pe) and pe:GetBodygroup(group.id) ~= group.idx[i]
-                K.Text(string.format("%02d / %02d", i, count), "ZC_K_Kicker", w - U(94), h / 2, mismatch and Color(255, 90, 90) or c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                K.Text(string.format("%02d / %02d", i, count), "ZC_K_Kicker", w - U(94), h / 2, mismatch and Color(255, 74, 43) or c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
             end
             if count > 0 then
                 for _, side in ipairs({-1, 1}) do
@@ -2051,10 +2054,10 @@ local function BuildAppearancePage(page, menu)
             if IsValid(catcher) then catcher:Remove() end
         end
         pop.Paint = function(this, w, h)
-            surface.SetDrawColor(14, 14, 16, 252)
+            surface.SetDrawColor(11, 11, 12, 252)
             surface.DrawRect(0, 0, w, h)
             K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
-            surface.SetDrawColor(255, 255, 255, 255)
+            surface.SetDrawColor(255, 74, 43, 255)
             surface.DrawRect(0, 0, w, U(3))
             K.Text("ACCESSORY TUNER", "ZC_K_Kicker", U(18), U(28), c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             if #worn == 0 then
@@ -2102,7 +2105,7 @@ local function BuildAppearancePage(page, menu)
         sel:SetPos(pad, U(48))
         sel:SetSize(pw - pad * 2, selH - U(6))
         sel.Paint = function(this, w, h)
-            surface.SetDrawColor(30, 30, 33, 235)
+            surface.SetDrawColor(26, 26, 28, 235)
             surface.DrawRect(0, 0, w, h)
             local name = currentName()
             local data = name and hg.Accessories[name]
@@ -2135,7 +2138,7 @@ local function BuildAppearancePage(page, menu)
             panel:SetPos(pad, U(48) + selH + (index - 1) * rowH)
             panel:SetSize(pw - pad * 2, rowH - U(6))
             panel.Paint = function(this, w, h)
-                surface.SetDrawColor(30, 30, 33, 235)
+                surface.SetDrawColor(26, 26, 28, 235)
                 surface.DrawRect(0, 0, w, h)
                 K.Text(row.label, "ZC_K_Kicker", U(14), h / 2, c.label, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 if bonemerged() then
@@ -2448,19 +2451,19 @@ local function BuildAppearancePage(page, menu)
                 local alpha = active and 255 or 150
 
                 -- leader line
-                surface.SetDrawColor(255, 255, 255, active and 200 or 80)
+                if active then surface.SetDrawColor(255, 74, 43, 230) else surface.SetDrawColor(255, 255, 255, 80) end
                 local ex = side == "R" and it.lx or (it.lx + it.lw)
                 surface.DrawLine(it.x, it.y, ex, it.ly + lh / 2)
 
                 -- the square
-                surface.SetDrawColor(255, 255, 255, alpha)
+                if active then surface.SetDrawColor(255, 74, 43, 255) else surface.SetDrawColor(237, 237, 237, alpha) end
                 surface.DrawRect(it.x - U(4), it.y - U(4), U(8), U(8))
 
                 -- the label
                 if active then
-                    K.Box(it.lx, it.ly, it.lw, lh, color_white)
+                    K.Box(it.lx, it.ly, it.lw, lh, Color(255, 74, 43))
                 else
-                    K.Box(it.lx, it.ly, it.lw, lh, Color(12, 12, 14, 215))
+                    K.Box(it.lx, it.ly, it.lw, lh, Color(11, 11, 12, 215))
                     K.Outline(it.lx, it.ly, it.lw, lh, Color(255, 255, 255, 70))
                 end
                 K.Text(it.m.label, "ZC_AP2_Hint", it.lx + it.lw / 2, it.ly + lh / 2, active and c.ink or c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -2478,7 +2481,7 @@ local function BuildAppearancePage(page, menu)
         K.Text("HOLD AND DRAG", "ZC_AP2_Hint", w / 2, by, c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         DrawTriangle(w / 2 - U(92), by, U(9), false, c.dim)
         DrawTriangle(w / 2 + U(92), by, U(9), true, c.dim)
-        K.Text("RIGHT CLICK  ·  FACE FRONT", "ZC_AP2_Hint", w / 2, by + U(22), Color(110, 110, 116), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        K.Text("RIGHT CLICK  ·  FACE FRONT", "ZC_AP2_Hint", w / 2, by + U(22), Color(110, 108, 104), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     end
 
     -- -----------------------------------------------------------------------
@@ -2537,10 +2540,10 @@ local function BuildAppearancePage(page, menu)
         box:SetSize(boxW, boxH)
         box:Center()
         box.Paint = function(this, w, h)
-            surface.SetDrawColor(14, 14, 16, 250)
+            surface.SetDrawColor(11, 11, 12, 250)
             surface.DrawRect(0, 0, w, h)
             K.Outline(0, 0, w, h, Color(255, 255, 255, 70))
-            surface.SetDrawColor(255, 255, 255, 255)
+            surface.SetDrawColor(255, 74, 43, 255)
             surface.DrawRect(0, 0, U(4), h)
             K.Text("APPEARANCE", "ZC_K_Kicker", U(28), U(28), c.label)
             K.Text("You have not saved your changes.", "ZC_K_Mid", U(28), U(70), c.text)
@@ -2713,12 +2716,12 @@ local function BuildAppearancePage(page, menu)
         plate:SetPos(plateX, plateY)
         plate:SetSize(plateW, plateH)
         plate.Paint = function(this, w, h)
-            surface.SetDrawColor(14, 14, 16, 252)
+            surface.SetDrawColor(11, 11, 12, 252)
             surface.DrawRect(0, 0, w, h)
             surface.SetMaterial(gradDown)
-            surface.SetDrawColor(34, 34, 40, 110)
+            surface.SetDrawColor(26, 26, 28, 110)
             surface.DrawTexturedRect(0, 0, w, h)
-            surface.SetDrawColor(255, 255, 255, 255)
+            surface.SetDrawColor(255, 74, 43, 255)
             surface.DrawRect(0, 0, U(4), h)
         end
 
@@ -2803,14 +2806,14 @@ local function BuildAppearancePage(page, menu)
 
                 card.Paint = function(this, w, h)
                     local v = Lerp(this.Hover, 26, 34)
-                    surface.SetDrawColor(v, v, v + 3, 250)
+                    surface.SetDrawColor(v, v, v + 2, 250)
                     surface.DrawRect(0, 0, w, h)
                     surface.SetDrawColor(10, 10, 12, 255)
                     surface.DrawRect(U(10), U(10), previewW or U(100), h - U(20))
                     surface.SetMaterial(gradDown)
-                    surface.SetDrawColor(60, 60, 68, 70)
+                    surface.SetDrawColor(66, 60, 56, 70)
                     surface.DrawTexturedRect(U(10), U(10), previewW or U(100), h - U(20))
-                    K.Outline(0, 0, w, h, Color(255, 255, 255, 25 + 50 * (this.Hover or 0)))
+                    K.Outline(0, 0, w, h, Color(255, Lerp(this.Hover or 0, 255, 74), Lerp(this.Hover or 0, 255, 43), 25 + 110 * (this.Hover or 0)))
 
                     local tx = (previewW or U(100)) + U(24)
                     local tw = w - tx - U(14)
