@@ -79,14 +79,14 @@ hg.WeaponSkins = {
         },
         ["m1911_grip"] = {
             name = "Photo Grip M1911",
-            weapon = "weapon_m1911a1",
-            weaponName = "Colt M1911A1",
+            weapon = "weapon_m1911",
+            weaponName = "Colt M1911",
             material = "static/skins/m1911_grip",
             preview = "static/skins/m1911_grip_ui",
             -- the model's body materials (m1911_exploded, _2, _tan, _custom ...); slides, sights, mounts, hammer, trigger,
             -- grips of the other kits and the shells keep their own look
             match = {"m1911_exploded"},
-            desc = "Dark finish with a photo on the wooden grip for the Colt M1911A1.",
+            desc = "Dark finish with a photo on the wooden grip for the Colt M1911.",
         },
         ["m45_dark"] = {
             name = "Blackout Colt M45A1",
@@ -260,7 +260,10 @@ function hg.ApplyWeaponSkin(wep, model)
     if not def then return end
 
     local assign = {} -- {sub-material number, material}
-    if def.slotMaterials then
+    local test = hg.SkinSlotTest and hg.SkinSlotTest[id] -- set by the console command hg_skin_slots
+    if test and def.material then
+        for _, i in ipairs(test) do assign[#assign + 1] = {i, def.material} end
+    elseif def.slotMaterials then
         for i, mat in pairs(def.slotMaterials) do assign[#assign + 1] = {i, mat} end
     elseif def.materials then
         for i, name in ipairs(model:GetMaterials()) do
@@ -331,4 +334,31 @@ concommand.Add("hg_skin_debug", function()
         if sub ~= "" then set[#set + 1] = (i - 1) .. "=" .. sub end
     end
     print("after applying by hand:", #set > 0 and table.concat(set, "  ") or "(no slot set)")
+end)
+
+-- hg_skin_slots 0 7 15   try the skin of the weapon in your hands on only these material numbers (as printed by hg_skin_debug)
+-- hg_skin_slots          back to the slots the skin normally uses
+concommand.Add("hg_skin_slots", function(_, _, args)
+    local wep = IsValid(LocalPlayer()) and LocalPlayer():GetActiveWeapon()
+    if not IsValid(wep) then print("hold a weapon first") return end
+    local model = wep.GetWM and wep:GetWM()
+    if not IsValid(model) and modelshuy then model = modelshuy[wep.Model or wep.WorldModel] end
+    if not IsValid(model) then print("no world model") return end
+    local id = wep:GetNWString("StaticSkin", "")
+    local def = id ~= "" and hg.WeaponSkins.list[id]
+    if not def or not def.material then print("this weapon has no single-material skin on it") return end
+
+    hg.SkinSlotTest = hg.SkinSlotTest or {}
+    local list = {}
+    for _, a in ipairs(args) do
+        local n = tonumber(a)
+        if n then list[#list + 1] = math.floor(n) end
+    end
+    hg.SkinSlotTest[id] = #list > 0 and list or nil
+
+    for _, i in ipairs(model.StaticSkinSlots or {}) do model:SetSubMaterial(i, "") end
+    model.StaticSkinSlots, model.StaticSkinApplied, model.StaticSkinCheck = nil, nil, nil
+    if wep.ModelCreated then wep:ModelCreated(model) end
+    hg.ApplyWeaponSkin(wep, model)
+    print(id, "on slots:", table.concat(model.StaticSkinSlots or {}, " "))
 end)
