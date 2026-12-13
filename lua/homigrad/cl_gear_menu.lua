@@ -1,14 +1,17 @@
--- Inventory window (replaces the radial "Gear" entry, and the radial "Attachments Menu" entry):
---   * sections down the left side: EQUIPMENT, AMMO, ATTACHMENTS (each one is its own list)
+-- The radial menu, rebuilt as an inventory-style window. It opens with the radial menu's key (cl_hud.lua hands every
+-- hg.CreateRadialMenu call over to it), so it IS the radial menu now:
+--   * sections down the left: ACTIONS (everything the radial menu used to list: posture, gestures, weapon menu, drop weapon ...
+--     the sub-menus open inside the same list, with a BACK row), EQUIPMENT, AMMO, ATTACHMENTS
 --   * carried weight in the title bar (the same weight the movement code uses: hg.CalculateWeight = weapons + ammo + armor
 --     mass; speed follows 1 / (weight / 140 + 1). 140 is only a recommended maximum - there is no hard cap, you just
 --     keep getting slower)
 --   * every list can be searched and sorted by item / category
+--   ACTIONS      LMB / RMB do what the radial entry did on LMB / RMB (the entry's own hint, e.g. "RMB - Menu", is the grey text)
 --   EQUIPMENT    worn armor / flashlight / sling / brass knuckles: LMB drops the piece
 --   AMMO         LMB drops "count" rounds of the type, RMB drops all of it (the Count slider sets "count")
 --   ATTACHMENTS  carried attachments: LMB puts one on the weapon in your hands, RMB takes it off, DROP throws it away
 -- Console commands: hg_inventory / hg_gearmenu (open / close), hg_get_attachments (opens it on ATTACHMENTS).
--- The radial menu gets ONE entry, "Inventory", in place of "Gear" / "Drop Equipment" / "Drop Ammo" / "Attachments Menu".
+-- Badly hurt (the radial menu only allowed a cry for help then) the window only shows that one action.
 --
 -- The server limits drops (2 per second, repeated spam is a ban), so every drop starts a short cooldown here.
 
@@ -222,6 +225,73 @@ local function GetAttachments()
     return out
 end
 
+-- ---- actions (the radial menu's entries) ----
+-- an entry is { [1] = function(mouseClick, subIndex), [2] = label (string / function), [3] = has sub buttons,
+-- [4] = the sub button labels, [5] = icon (Material / function) }
+local function Resolve(value)
+    if isfunction(value) then
+        local ok, result = pcall(value)
+        return ok and result or nil
+    end
+    return value
+end
+
+local function EntryItems(entry, out)
+    if not istable(entry) or not isfunction(entry[1]) then return end
+
+    local label = tostring(Resolve(entry[2]) or "")
+    local name, hint = string.match(label, "^(.-)\n(.*)$")
+    name = name or label
+    hint = hint and string.upper(string.gsub(hint, "\n", " / ")) or "ACTION"
+    local icon = Resolve(entry[5])
+    if icon ~= nil and type(icon) ~= "IMaterial" then icon = nil end
+
+    if entry[3] and istable(entry[4]) then
+        for i, sub in ipairs(entry[4]) do
+            out[#out + 1] = {
+                name = name .. ": " .. tostring(Resolve(sub) or i), category = hint, iconMat = icon,
+                act = function(click) return entry[1](click, i) end,
+            }
+        end
+    else
+        out[#out + 1] = { name = name, category = hint, iconMat = icon, act = function(click) return entry[1](click, 1) end }
+    end
+end
+
+local function IsPaining()
+    local org = LocalPlayer().organism
+    return org and org.pain and (org.pain > 100 or (org.brain or 0) > 0.2) or false
+end
+
+-- every radial entry the game's hooks list right now (the same loop the radial menu ran)
+local function GatherEntries()
+    hg.radialOptions = {}
+    for id, fn in SortedPairs(hook.GetTable()["radialOptions"] or {}) do
+        local ok, err = pcall(fn)
+        if not ok then ErrorNoHalt("[radialOptions " .. tostring(id) .. "] " .. tostring(err) .. "\n") end
+    end
+    return hg.radialOptions
+end
+
+local function GetActions(menu)
+    local out = {}
+
+    if IsPaining() then
+        out[1] = { name = "Cry for help", category = "ACTION", act = function() RunConsoleCommand("hg_phrase") end }
+        return out
+    end
+
+    local stack = menu and menu.subStack
+    if stack and #stack > 0 then
+        out[1] = { name = "< BACK", category = "", act = function() menu:PopSub() return -1 end, back = true }
+        for _, entry in ipairs(stack[#stack]) do EntryItems(entry, out) end
+        return out
+    end
+
+    for _, entry in ipairs(GatherEntries()) do EntryItems(entry, out) end
+    return out
+end
+
 -- the same sum hg.CalculateWeight makes, split into its three parts
 local function CalcWeight()
     local ply = LocalPlayer()
@@ -253,8 +323,9 @@ local function StatusOf(total)
     return "OVERLOADED"
 end
 
-local function Signature()
+local function Signature(menu)
     local parts = {}
+    for _, item in ipairs(GetActions(menu)) do parts[#parts + 1] = item.name .. "|" .. item.category end
     for _, item in ipairs(GetEquipment()) do parts[#parts + 1] = item.key end
     for _, item in ipairs(GetAmmo()) do parts[#parts + 1] = item.id .. ":" .. item.count end
     for _, item in ipairs(GetAttachments()) do parts[#parts + 1] = item.key .. (item.onWeapon and "+" or "-") end
@@ -273,7 +344,16 @@ end
 
 local function DrawSectionIcon(id, x, y, size, col)
     surface.SetDrawColor(col)
-    if id == "equipment" then
+    if id == "actions" then
+        -- a ring of dots around a centre dot, like the radial menu
+        local cx, cy, r = x + size / 2, y + size / 2, size * 0.38
+        local d = math.max(3, size * 0.16)
+        for i = 0, 7 do
+            local a = math.rad(i * 45)
+            surface.DrawRect(cx + math.cos(a) * r - d / 2, cy + math.sin(a) * r - d / 2, d, d)
+        end
+        surface.DrawRect(cx - d / 2, cy - d / 2, d, d)
+    elseif id == "equipment" then
         -- a vest: two shoulder straps and a body
         Poly({ {x = x + size * 0.18, y = y + size * 0.10}, {x = x + size * 0.38, y = y + size * 0.10}, {x = x + size * 0.50, y = y + size * 0.30},
                {x = x + size * 0.62, y = y + size * 0.10}, {x = x + size * 0.82, y = y + size * 0.10}, {x = x + size * 0.90, y = y + size * 0.45},
@@ -303,17 +383,22 @@ end
 
 local SECTIONS = {
     {
-        id = "equipment", name = "EQUIPMENT", empty = "NOTHING EQUIPPED",
+        id = "actions", name = "ACTIONS", empty = "NOTHING TO DO RIGHT NOW", defaultSort = false,
+        hint = { {"LMB", "use"}, {"RMB", "alternative / menu"} },
+        get = GetActions,
+    },
+    {
+        id = "equipment", name = "EQUIPMENT", empty = "NOTHING EQUIPPED", defaultSort = "category",
         hint = { {"LMB", "drop"} },
         get = GetEquipment,
     },
     {
-        id = "ammo", name = "AMMO", empty = "NO AMMO",
+        id = "ammo", name = "AMMO", empty = "NO AMMO", defaultSort = "item",
         hint = { {"LMB", "drop count"}, {"RMB", "drop all"} },
         get = GetAmmo,
     },
     {
-        id = "attachments", name = "ATTACHMENTS", empty = "NO ATTACHMENTS",
+        id = "attachments", name = "ATTACHMENTS", empty = "NO ATTACHMENTS", defaultSort = "item",
         hint = { {"LMB", "put on weapon"}, {"RMB", "take off"} },
         get = GetAttachments,
     },
@@ -416,6 +501,20 @@ local function AddRow(menu, scroll, sec, item)
                 net.WriteFloat(item.count)
             net.SendToServer()
         end
+    elseif sec.id == "actions" then
+        -- what the radial menu did: the entry's function gets the mouse button; it closes the menu unless it asks to stay
+        local function Use(click)
+            menu.subPushed = false
+            local ok, result = pcall(item.act, click)
+            if not ok then
+                ErrorNoHalt("[inventory action] " .. tostring(result) .. "\n")
+                return
+            end
+            if menu.subPushed or item.back then return end
+            if result ~= -1 and click ~= (result or 2) then menu:Close() end
+        end
+        function row:DoClick() Use(1) end
+        function row:DoRightClick() Use(2) end
     else
         function row:DoClick()
             if item.onWeapon then return end
@@ -450,7 +549,7 @@ local function AddRow(menu, scroll, sec, item)
 end
 
 function hg.GearMenu.Open(sectionId)
-    if IsValid(hg.GearMenu.Panel) then
+    if IsValid(hg.GearMenu.Panel) and not hg.GearMenu.Panel.closing then
         if sectionId then
             hg.GearMenu.Panel:SetSection(sectionId)
         else
@@ -478,11 +577,13 @@ function hg.GearMenu.Open(sectionId)
     menu:SetAlpha(0)
     menu:AlphaTo(255, 0.15, 0)
     menu.dropCount = 10
-    menu.section = SectionById(sectionId or "equipment").id
+    menu.section = SectionById(sectionId or hg.GearMenu.LastSection or "actions").id
     menu.filter = ""
-    menu.sortKey = "item"
+    menu.sortKey = nil -- (nil: each section's own default order)
     menu.sortAsc = true
     menu.counts = {}
+    menu.subStack = {}
+    menu.tiles = {}
 
     -- a see-through layer behind the menu: clicking outside closes it
     local backdrop = vgui.Create("DPanel")
@@ -578,6 +679,7 @@ function hg.GearMenu.Open(sectionId)
         tile:SetSize(S(56), S(56))
         tile:SetPos((SIDE_W - S(56)) / 2, listTop + (i - 1) * S(64))
         tile:SetTooltip(sec.name)
+        menu.tiles[sec.id] = tile
         function tile:Paint(w, h)
             local active = menu.section == sec.id
             self.sel = Lerp(math.min(FrameTime() * 14, 1), self.sel or 0, (active or self:IsHovered()) and 1 or 0)
@@ -594,7 +696,7 @@ function hg.GearMenu.Open(sectionId)
             DrawSectionIcon(sec.id, (w - S(30)) / 2, (h - S(30)) / 2 - S(2), S(30), Color(c.r, c.g, c.b, active and 255 or 190))
 
             local n = menu.counts[sec.id] or 0
-            if n > 0 then
+            if n > 0 and sec.id ~= "actions" then
                 Text(tostring(n), "ZC_Inv_Small", w - S(6), h - S(6), active and col_text or col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
             end
         end
@@ -652,7 +754,7 @@ function hg.GearMenu.Open(sectionId)
         btn:SetWide(surface.GetTextSize(label) + S(44))
         btn:DockMargin(0, 0, S(6), 0)
         function btn:Paint(w, h)
-            local active = menu.sortKey == key
+            local active = (menu.sortKey or SectionById(menu.section).defaultSort) == key
             local hov = self:IsHovered()
             surface.SetDrawColor(active and 36 or 26, active and 36 or 26, active and 38 or 28, 255)
             surface.DrawRect(0, 0, w, h)
@@ -669,7 +771,8 @@ function hg.GearMenu.Open(sectionId)
             end
         end
         function btn:DoClick()
-            if menu.sortKey == key then
+            if (menu.sortKey or SectionById(menu.section).defaultSort) == key then
+                menu.sortKey = key
                 menu.sortAsc = not menu.sortAsc
             else
                 menu.sortKey = key
@@ -757,7 +860,8 @@ function hg.GearMenu.Open(sectionId)
             if Matches(item) then items[#items + 1] = item end
         end
 
-        local key, asc = self.sortKey, self.sortAsc
+        local key, asc = self.sortKey or sec.defaultSort, self.sortAsc
+        if key then
         table.sort(items, function(a, b)
             local av, bv
             if key == "category" then
@@ -769,6 +873,7 @@ function hg.GearMenu.Open(sectionId)
             if asc then return av < bv end
             return av > bv
         end)
+        end
 
         for _, item in ipairs(items) do AddRow(self, scroll, sec, item) end
 
@@ -790,15 +895,43 @@ function hg.GearMenu.Open(sectionId)
     function menu:Rebuild()
         self.data = {}
         for _, sec in ipairs(SECTIONS) do
-            self.data[sec.id] = sec.get()
+            self.data[sec.id] = sec.get(self)
             self.counts[sec.id] = #self.data[sec.id]
         end
+
+        -- badly hurt: only the one action, no other section
+        local hurt = IsPaining()
+        for id, tile in pairs(self.tiles) do
+            tile:SetVisible(not hurt or id == "actions")
+        end
+        if hurt then self.section = "actions" end
+
         self:RebuildList()
+    end
+
+    -- sub-menus (an action that used to open another radial menu): shown in the ACTIONS list with a BACK row
+    function menu:PushSub(options)
+        self.subStack[#self.subStack + 1] = options
+        self.subPushed = true
+        self.section = "actions"
+        self.filter = ""
+        self.sig = nil
+        self:Rebuild()
+    end
+
+    function menu:PopSub()
+        self.subStack[#self.subStack] = nil
+        self.subPushed = true
+        self.sig = nil
+        self:Rebuild()
     end
 
     function menu:SetSection(id)
         if self.section == id then return end
+        if IsPaining() and id ~= "actions" then return end
         self.section = id
+        self.sortKey = nil
+        self.sortAsc = true
         scroll:GetVBar():SetScroll(0)
         self:RebuildList()
     end
@@ -806,6 +939,7 @@ function hg.GearMenu.Open(sectionId)
     function menu:Close()
         if self.closing then return end
         self.closing = true
+        hg.GearMenu.LastSection = self.section
         self:SetMouseInputEnabled(false)
         self:SetKeyboardInputEnabled(false)
         for _, layer in ipairs(self.layers or {}) do
@@ -835,7 +969,7 @@ function hg.GearMenu.Open(sectionId)
         -- the lists follow what the player really has (drops, pickups, attachments put on / taken off ...)
         if (self.nextCheck or 0) < CurTime() then
             self.nextCheck = CurTime() + 0.2
-            local sig = Signature()
+            local sig = Signature(self)
             if sig ~= self.sig then
                 self.sig = sig
                 self:Rebuild()
@@ -843,7 +977,7 @@ function hg.GearMenu.Open(sectionId)
         end
     end
 
-    menu.sig = Signature()
+    menu.sig = Signature(menu)
     menu:Rebuild()
 end
 
@@ -851,24 +985,24 @@ concommand.Add("hg_inventory", function() hg.GearMenu.Open() end)
 concommand.Add("hg_gearmenu", function() hg.GearMenu.Open() end)
 
 -- ---------------------------------------------------------------------------------------------
--- the radial menu entry: one "Inventory" in place of Gear / Drop Equipment / Drop Ammo / Attachments Menu
+-- cl_hud.lua hands every hg.CreateRadialMenu call over to this:
+--   no argument      the radial key was pressed: open the window (or close it when it is already open)
+--   a list           an action wants a sub-menu: it opens inside the ACTIONS list
 -- ---------------------------------------------------------------------------------------------
-hook.Add("radialOptions", "static-gear", function()
-    local ply = LocalPlayer()
-    local organism = ply.organism or {}
-    if organism.otrub or not ply:Alive() then return end
+function hg.GearMenu.HandleRadial(options)
+    if options then
+        local panel = hg.GearMenu.Panel
+        if not (IsValid(panel) and not panel.closing) then
+            hg.GearMenu.Open("actions")
+            panel = hg.GearMenu.Panel
+        end
+        if IsValid(panel) then panel:PushSub(options) end
+        return true
+    end
 
-    hg.radialOptions[#hg.radialOptions + 1] = {
-        function()
-            hg.GearMenu.Open()
-            return 0
-        end,
-        "Inventory",
-        nil,
-        nil,
-        Material("radialmenu/droparmor.png", "smooth mips")
-    }
-end)
+    hg.GearMenu.Open()
+    return true
+end
 
 -- the old separate entries step aside (they check this)
 hg.GearMenu.Loaded = true
