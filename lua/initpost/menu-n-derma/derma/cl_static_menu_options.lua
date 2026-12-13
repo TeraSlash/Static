@@ -1,9 +1,29 @@
 hg.settings = hg.settings or {}
 hg.settings.tbl = hg.settings.tbl or {}
 
+-- Subsections: hg.settings:Sub("Category", "Name") starts a subsection; every AddOpt for that category after it belongs to it
+-- (shown under a header of its own). A category with subsections lists its options in the order they were added.
+hg.settings.subCurrent = hg.settings.subCurrent or {}
+hg.settings.subIndex = hg.settings.subIndex or {}
+hg.settings.seq = hg.settings.seq or 0
+
+function hg.settings:Sub( strCategory, strName )
+    self.subCurrent[strCategory] = strName
+    self.subIndex[strCategory] = self.subIndex[strCategory] or {}
+    if strName and not self.subIndex[strCategory][strName] then
+        local n = 0
+        for _ in pairs(self.subIndex[strCategory]) do n = n + 1 end
+        self.subIndex[strCategory][strName] = n + 1
+    end
+end
+
 function hg.settings:AddOpt( strCategory, strConVar, strTitle, bDecimals, bString, category, tblRange )
     self.tbl[strCategory] = self.tbl[strCategory] or {}
-    self.tbl[strCategory][strConVar] = { strCategory, strConVar, strTitle, bDecimals or false, bString or false, category, tblRange }
+    self.seq = self.seq + 1
+    local sub = self.subCurrent[strCategory]
+    -- [8] = subsection name, [9] = subsection number, [10] = order added
+    self.tbl[strCategory][strConVar] = { strCategory, strConVar, strTitle, bDecimals or false, bString or false, category, tblRange,
+        sub, sub and self.subIndex[strCategory][sub] or 0, self.seq }
 end
 local hg_firstperson_death = CreateClientConVar("hg_firstperson_death", "0", true, false, "Toggle first-person death camera view", 0, 0)
 local hg_font_default = "Lora"
@@ -111,12 +131,15 @@ end
 hook.Add("OnScreenSizeChanged", "ZCity_Settings_Fonts", CreateSettingsFonts)
 CreateSettingsFonts()
 
+hg.settings:Sub("Gameplay", "Thoughts & hints")
 hg.settings:AddOpt("Gameplay","hg_newthoughts", "New thoughts")
 hg.settings:AddOpt("Gameplay","hg_showthoughts", "Show thoughts")
 hg.settings:AddOpt("Gameplay","hg_hints", "Show hints")
 hg.settings:AddOpt("Gameplay","hg_gary", "HG GARY")
-hg.settings:AddOpt("Gameplay","hg_deathfadeout", "Death fade out")
+hg.settings:Sub("Gameplay", "Movement")
 hg.settings:AddOpt("Gameplay","hg_nojogging", "Disable jogging")
+hg.settings:Sub("Gameplay", "Death")
+hg.settings:AddOpt("Gameplay","hg_deathfadeout", "Death fade out")
 hg.settings:AddOpt("Gameplay","deatheffect_death_screen", "Cinematic death screen")
 hg.settings:AddOpt("Gameplay","hg_death_static", "Death static")
 hg.settings:AddOpt("Gameplay","hg_death_static_volume", "Death static loudness (%)", false, false, "int")
@@ -125,31 +148,20 @@ if not game.IsDedicated() then
 		hg.settings:AddOpt("Serverside", convar, title, decimals, nil, kind, range)
 	end
 
-	-- already here
-	hg.settings:AddOpt("Serverside","hg_toughnpcs", "Tough npcs")
-	hg.settings:AddOpt("Serverside","hg_thirdperson", "Thirdperson (WIP)")
-	hg.settings:AddOpt("Serverside","hg_legacycam", "Legacy camera")
-	hg.settings:AddOpt("Serverside","hg_ragdollcombat", "Ragdoll combat mode")
-	hg.settings:AddOpt("Serverside","hg_movement_stamina_debuff", "Movement stamina debuff", true, nil, "int", {0, 1})
-	hg.settings:AddOpt("Serverside","hg_furcity", "Furcity")
-	hg.settings:AddOpt("Serverside","hg_appearance_access_for_all", "Appearance full access for all", nil, nil, "bool")
-	hg.settings:AddOpt("Serverside","hg_healanims", "Heal & food animations")
-	hg.settings:AddOpt("Serverside","hg_aimtoshoot", "DarkRP-like shoot system (aim to shoot)")
-	hg.settings:AddOpt("Serverside","hg_slings", "Sling system")
-	hg.settings:AddOpt("Serverside","homicide_traitoramount", "Homicide: Traitor Amount", nil, nil, "int")
-
-	-- survival / body
+	hg.settings:Sub("Serverside", "Survival & body")
 	SV("hg_temperaturesystem", "Temperature system", "bool")
 	SV("hg_hungersystem", "Hunger system", "bool")
 	SV("hg_fallonsideland", "Fall over when landing sideways", "bool")
 	SV("hg_bloodimpacts", "Custom blood impact effects", "bool")
+	SV("hg_healanims", "Heal & food animations")
 	SV("hg_afk_limbs_off", "AFK players lose their limbs", "bool")
 	SV("hg_afk_limbs_off_time", "AFK limbs: seconds until it happens", "int", false, {10, 3600})
 
-	-- stamina & movement
+	hg.settings:Sub("Serverside", "Stamina & movement")
 	SV("hg_infstamina", "Infinite stamina", "bool")
 	SV("hg_fake_stamina", "Stamina while ragdolled", "bool")
 	SV("hg_organism_stamina_sprint_mul", "Sprint stamina drain multiplier", "int", true, {0, 10})
+	SV("hg_movement_stamina_debuff", "Movement stamina debuff", "int", true, {0, 1})
 	SV("hg_inertiaenabled", "Movement inertia", "bool")
 	SV("hg_inertiamul", "Inertia multiplier", "int", true, {0.01, 5})
 	SV("hg_movement_speed_gain_mul", "Speed gain multiplier", "int", true, {0.01, 5})
@@ -158,14 +170,15 @@ if not game.IsDedicated() then
 	SV("hg_movement_lagcomp", "Movement lag compensation", "bool")
 	SV("hg_divejump", "Dive jumps (crouch + jump)", "bool")
 
-	-- ragdolls
+	hg.settings:Sub("Serverside", "Ragdolls")
+	SV("hg_ragdollcombat", "Ragdoll combat mode")
 	SV("hg_euphoria", "Euphoria ragdolls (ragdolls react)", "bool")
 	SV("hg_euphoria_strength", "Euphoria strength", "int", true, {0.1, 3})
 	SV("hg_euphoria_corpses", "Euphoria on dying / dead bodies", "bool")
 	SV("hg_shitty_fake", "Simple fake (ragdoll) mode", "bool")
 	SV("hg_no_fake_in_cars", "No fake (ragdoll) in cars", "bool")
 
-	-- vehicles
+	hg.settings:Sub("Serverside", "Vehicles")
 	SV("hg_vehicle_freeze", "Freeze items inside vehicles", "bool")
 	SV("hg_vehicle_freeze_delay", "Vehicle freeze delay (seconds)", "int", true, {0, 10})
 	SV("hg_vehicle_freeze_ragdolls", "Also freeze ragdolls in vehicles", "bool")
@@ -173,69 +186,99 @@ if not game.IsDedicated() then
 	SV("hg_glide_only_closest_seat", "Glide: enter only the closest seat", "bool")
 	SV("hg_glide_steering_realism", "Glide: realistic steering", "bool")
 
-	-- weapons & npcs
-	SV("hg_noorganismnpcs", "NPCs without organism system", "bool")
-	SV("hg_zombtwitching", "Zombies & barnacles twitch", "bool")
-	SV("hg_npcspreadmul", "NPC spread multiplier", "int", true, {0, 10})
-	SV("hg_npcfireratemul", "NPC burst delay multiplier", "int", true, {0, 10})
+	hg.settings:Sub("Serverside", "Camera")
+	SV("hg_thirdperson", "Thirdperson (WIP)")
+	SV("hg_legacycam", "Legacy camera")
+	SV("hg_oldsights", "Old sights (no wobble when aiming)", "bool")
+
+	hg.settings:Sub("Serverside", "Weapons")
+	SV("hg_aimtoshoot", "DarkRP-like shoot system (aim to shoot)")
+	SV("hg_slings", "Sling system")
 	SV("hg_random_atts", "Random attachments on weapon spawn", "bool")
 	SV("hg_nomeleestop", "Melee: no stop-on-hit animation", "bool")
 	SV("hg_suppression_viewpunch", "Suppression view punch", "bool")
 	SV("hg_shoot_tinnitus", "Tinnitus from gunfire", "bool")
-	SV("hg_oldsights", "Old sights (no wobble when aiming)", "bool")
 	SV("hg_coolhands", "Cool hands on spawn", "bool")
 
-	-- server / round
+	hg.settings:Sub("Serverside", "NPCs")
+	SV("hg_toughnpcs", "Tough npcs")
+	SV("hg_noorganismnpcs", "NPCs without organism system", "bool")
+	SV("hg_zombtwitching", "Zombies & barnacles twitch", "bool")
+	SV("hg_npcspreadmul", "NPC spread multiplier", "int", true, {0, 10})
+	SV("hg_npcfireratemul", "NPC burst delay multiplier", "int", true, {0, 10})
+
+	hg.settings:Sub("Serverside", "Rounds & server")
+	SV("homicide_traitoramount", "Homicide: Traitor Amount", "int")
 	SV("hg_sync", "Death sync (kick on death)", "bool")
 	SV("hg_norespawn", "Disable respawns", "bool")
-	SV("hg_radialinventory", "Radial inventory", "bool")
-	SV("hg_allow_homigrad", "Admin entity drag while spectating", "bool")
-	SV("hg_unreliable_nets", "Unreliable nets (optimisation)", "bool")
 	SV("deatheffect_spectator", "Death screen: allow spectating", "bool")
 	SV("deatheffect_compat", "Death screen: compatibility mode", "bool")
 	SV("deatheffect_options_delay", "Death screen: options delay (seconds)", "int", false, {0, 60})
+
+	hg.settings:Sub("Serverside", "Chat & players")
+	SV("hg_furcity", "Furcity")
+	SV("hg_appearance_access_for_all", "Appearance full access for all", "bool")
 	SV("zchat_maxmessagelength", "Chat: max message length", "int", false, {16, 1024})
+	SV("hg_radialinventory", "Radial inventory", "bool")
+
+	hg.settings:Sub("Serverside", "Admin & technical")
+	SV("hg_allow_homigrad", "Admin entity drag while spectating", "bool")
+	SV("hg_unreliable_nets", "Unreliable nets (optimisation)", "bool")
 end
 
+hg.settings:Sub("Debug", "Weapons")
 hg.settings:AddOpt("Debug","hg_show_hitposmuzzle", "Show weapon hitpos")
 hg.settings:AddOpt("Debug","hg_setzoompos", "Edit weapon zoompos, check console for results")
+hg.settings:Sub("Debug", "Hitboxes")
 hg.settings:AddOpt("Debug","hg_show_hitbox", "Show hitboxes")
 
+hg.settings:Sub("Optimization", "Performance mode")
 hg.settings:AddOpt("Optimization","hg_potatopc", "Potato PC Mode")
 hg.settings:AddOpt("Optimization","hg_reduce_screeneffects", "Reduce screen effects 50%")
+hg.settings:Sub("Optimization", "Draw distance & update rate")
 hg.settings:AddOpt("Optimization","hg_anims_draw_distance", "Animations Draw Distance", true, nil, "int")
 hg.settings:AddOpt("Optimization","hg_anim_fps", "Animations FPS", nil, nil, "int")
 hg.settings:AddOpt("Optimization","hg_attachment_draw_distance", "Attachment Draw Distance", true, nil, "int")
 hg.settings:AddOpt("Optimization","hg_maxsmoketrails", "Maximum Smoke Trails", nil, nil, "int")
 hg.settings:AddOpt("Optimization","hg_tpik_distance", "TPIK Render Distance", true, nil, "int")
 
+hg.settings:Sub("Blood", "Performance")
 hg.settings:AddOpt("Blood","hg_blood_draw_distance", "Blood Draw Distance")
 hg.settings:AddOpt("Blood","hg_blood_fps", "Blood FPS")
 hg.settings:AddOpt("Blood","hg_blood_sprites", "Blood Sprites (DISABLED FOR EVERYONE)")
+hg.settings:Sub("Blood", "Style")
 hg.settings:AddOpt("Blood","hg_old_blood", "Old blood")
 
 hg.settings.tbl["UI"] = hg.settings.tbl["UI"] or {}
 hg.settings.tbl["UI"]["hg_font"] = nil
 hg.settings:AddOpt("UI","hg_oldradialmenu", "Old Radial Menu")
 
-hg.settings:AddOpt("Weapons","hg_weaponshotblur_enable", "Shooting Blur")
+hg.settings:Sub("Weapons", "Sway & recoil")
 hg.settings:AddOpt("Weapons","hg_old_gun_sway", "Old gun sway & recoil")
-hg.settings:AddOpt("Weapons","hg_dynamic_mags", "Dynamic Ammo Inspect")
+hg.settings:Sub("Weapons", "Handling")
 hg.settings:AddOpt("Weapons","hg_zoomsensitivity", "Scope sensitivity")
+hg.settings:AddOpt("Weapons","hg_dynamic_mags", "Dynamic Ammo Inspect")
+hg.settings:Sub("Weapons", "Effects & sound")
+hg.settings:AddOpt("Weapons","hg_weaponshotblur_enable", "Shooting Blur")
 hg.settings:AddOpt("Weapons","hg_highpitchgunfire", "Toggle high pitched gunfire sounds inside buildings")
 hg.settings:AddOpt("Weapons","hg_gollavo_headshot_effect", "Gollavo headshot effect")
 
+hg.settings:Sub("View", "Field of view")
 hg.settings:AddOpt("View","hg_fov", "Field Of View")
-hg.settings:AddOpt("View","hg_newspectate", "Smooth Spectator Camera")
-hg.settings:AddOpt("View","hg_cshs_fake", "C'sHS Ragdoll Camera")
-hg.settings:AddOpt("View","hg_gun_cam", "Gun Camera (ADMIN ONLY)")
 hg.settings:AddOpt("View","hg_nofovzoom", "Disable/Enable FOV Zoom")
+hg.settings:Sub("View", "Camera style")
 hg.settings:AddOpt("View","hg_realismcam", "Realism camera (shitty)")
 hg.settings:AddOpt("View","hg_gopro", "GoPro camera")
-hg.settings:AddOpt("View","hg_newfakecam", "New fake camera")
 hg.settings:AddOpt("View","hg_leancam_mul", "Lean camera mul", true, nil, "int")
+hg.settings:Sub("View", "Ragdoll & spectating")
+hg.settings:AddOpt("View","hg_cshs_fake", "C'sHS Ragdoll Camera")
+hg.settings:AddOpt("View","hg_newfakecam", "New fake camera")
+hg.settings:AddOpt("View","hg_newspectate", "Smooth Spectator Camera")
+hg.settings:Sub("View", "Admin")
 hg.settings:AddOpt("View","hg_gun_cam", "Gun camera (WIP Admin only)")
+hg.settings:Sub("Sound", "Music")
 hg.settings:AddOpt("Sound","hg_dmusic", "Dynamic Music")
+hg.settings:Sub("Sound", "Gunfire")
 hg.settings:AddOpt("Sound","hg_quietshots", "Enable/Disable Quietshoot Sounds")
 
 
@@ -605,6 +648,27 @@ end
 
 function SettingsRefreshCategoryButtons() end
 
+-- a category's options as a list of {convar, data}: in the order they were added when it has subsections, else A-Z
+local function SettingsOrderedOptions(options)
+    local list, grouped = {}, false
+    for convarName, settingData in pairs(options) do
+        list[#list + 1] = {convarName, settingData}
+        if settingData[8] then grouped = true end
+    end
+
+    if grouped then
+        table.sort(list, function(a, b)
+            local sa, sb = a[2][9] or 0, b[2][9] or 0
+            if sa ~= sb then return sa < sb end
+            return (a[2][10] or 0) < (b[2][10] or 0)
+        end)
+    else
+        table.sort(list, function(a, b) return a[1] < b[1] end)
+    end
+
+    return list
+end
+
 function SettingsRefreshContent()
     if not IsValid(settings_content_panel) then return end
     settings_content_panel:Clear()
@@ -632,19 +696,25 @@ function SettingsRefreshContent()
     local shown = 0
     for _, categoryName in ipairs(categories) do
         local options = hg.settings.tbl[categoryName] or {}
-        local section = nil
+        local lastHeader = nil
 
-        for convarName, settingData in SortedPairs(options) do
+        for _, entryData in ipairs(SettingsOrderedOptions(options)) do
+            local convarName, settingData = entryData[1], entryData[2]
             if not SettingsOptionAvailable(convarName, settingData) then continue end
             local convar = GetConVar(settingData[2])
 
             if searching then
                 local hay = string.lower(settingData[3] .. " " .. settingData[2])
                 if not string.find(hay, settings_search, 1, true) then continue end
-                if not section then
-                    section = K.Section(scroll, categoryName)
-                end
             end
+
+            -- header: the subsection's name (while searching, category / subsection so the results stay readable)
+            local sub = settingData[8]
+            local header = searching and (sub and (categoryName .. " / " .. sub) or categoryName) or sub
+            if header and header ~= lastHeader then
+                K.Section(scroll, header)
+            end
+            lastHeader = header
 
             shown = shown + 1
             local convarType = settingData[6] or hg.GetConVarType(convar)
