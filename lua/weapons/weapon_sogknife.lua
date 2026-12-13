@@ -272,7 +272,7 @@ function SWEP:DrawPostWorldModel()
         offsetPos, offsetAng = self:GetLHIKStateOffset()
     end
 
-    local lerpSpeed = self.LHIKLerpSpeed or 0.15
+    local lerpSpeed = (self.Canselfharm and self:IsSelfHarming() and not isCutting and 0.045) or self.LHIKLerpSpeed or 0.15 -- slow, smooth raise when taking the blade to the arm
     self.LHIKLerpedPos = LerpFT(lerpSpeed, self.LHIKLerpedPos or Vector(), offsetPos)
     self.LHIKLerpedAng = LerpFT(lerpSpeed, self.LHIKLerpedAng or Angle(), offsetAng)
     offsetPos = self.LHIKLerpedPos or vector_origin
