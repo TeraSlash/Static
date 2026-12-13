@@ -14,6 +14,11 @@
 -- Each shot also gives the camera a small shake (hg_sway_shake, 0 = off).
 --
 -- The weapon base (SWEP:GetAdditionalValues) asks for the current offset through hg.StaticGunSway(wep).
+--
+-- TWO STYLES (settings > Weapons > "Old gun sway & recoil", console: hg_old_gun_sway):
+--   0 (default) NEW: the gun trails behind when you turn (aim delay) and catches up with a little overshoot, a slow passive
+--               drift, and every shot kicks the gun up / back / rolled in one smooth spring that settles quickly.
+--   1  OLD: the earlier version (idle figure-8 drift + a random wobble that "pops" after a shot).
 
 hg = hg or {}
 
@@ -25,9 +30,13 @@ local function IsPistol(wep)
     return isfunction(wep.IsPistolHoldType) and wep:IsPistolHoldType() or false
 end
 
+local hg_old_sway = CreateClientConVar("hg_old_gun_sway", "0", true, false, "Use the old gun sway / recoil instead of the new one (1 = old)", 0, 1)
+
 -- pistols keep their normal hipfire kick (only rifles / SMGs etc. get the calmer one)
 function hg.StaticHipRecoilMul(wep)
     if IsValid(wep) and IsPistol(wep) then return 1 end
+    -- new style: the spring kick below adds the rotation, so the base's own hip kick is only trimmed a little
+    if not hg_old_sway:GetBool() then return 0.8 end
     return hg_hip_recoil:GetFloat()
 end
 
@@ -91,7 +100,7 @@ local function Target(ply, wep)
 end
 
 -- returns an angle offset (pitch, yaw, in degrees) and a position offset for the gun, or nothing when there is no sway
-function hg.StaticGunSway(wep)
+local function OldGunSway(wep)
     if not IsValid(wep) then return end
     local ply = wep:GetOwner()
     if not IsValid(ply) or ply ~= LocalPlayer() then return end
@@ -141,4 +150,129 @@ function hg.StaticGunSway(wep)
     p = p * amp + pp * pop * popAmp
     y = y * amp + py * pop * popAmp
     return Angle(p, y, y * 0.25), Vector(0, y * POS_MUL, p * POS_MUL)
+end
+
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- NEW STYLE
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Everything is a little spring (x'' = -w^2 x - 2 z w x'), so the gun eases back instead of snapping, and a hard shove
+-- (a shot, a quick turn) overshoots slightly before it settles.
+--   lag   the gun trails behind the camera when you turn / look (the "aim delay")
+--   kick  one shot's kick: muzzle up, gun back, a little roll and yaw
+--   amp   the slow passive drift (stronger while moving, tired or hurt - see Target())
+
+local NEW_AMP_HIP = 0.35       -- degrees of passive drift at the hip
+local NEW_AMP_ADS = 0.9        -- ... while aiming down sights
+local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.55, 0.35   -- how much of a camera turn the gun stays behind (degrees per degree)
+local LAG_MAX_HIP, LAG_MAX_ADS = 9, 3.5         -- the most it can trail (degrees)
+local LAG_W_HIP, LAG_W_ADS, LAG_Z = 9, 11, 0.7  -- how fast it catches up / how much it overshoots
+local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
+local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK = 2.8, 2.4, 0.8, 0.9  -- size of one hip shot (degrees / units)
+local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
+local KICK_PISTOL_MUL = 1.5                      -- pistols kick harder
+local KICK_PITCH_MAX, KICK_ROLL_MAX, KICK_BACK_MAX = 9, 8, 3
+local KICK_IMPULSE = 1 / 0.48                     -- spring speed that gives a shot its full size
+local NEW_POS_MUL = 0.2
+
+local ns = {
+    amp = 0, lastTime = 0,
+    lagP = 0, lagY = 0, lagVP = 0, lagVY = 0,
+    kP = 0, kY = 0, kR = 0, kB = 0, kVP = 0, kVY = 0, kVR = 0, kVB = 0,
+    lastWep = nil, lastShot = nil, eyeP = nil, eyeY = nil,
+}
+
+local function Spring(x, v, w, z, dt)
+    v = v + (-w * w * x - 2 * z * w * v) * dt
+    return x + v * dt, v
+end
+
+local function NewGunSway(wep)
+    if not IsValid(wep) then return end
+    local ply = wep:GetOwner()
+    if not IsValid(ply) or ply ~= LocalPlayer() then return end
+    if vgui.CursorVisible() then return end
+
+    local now = RealTime()
+    if now ~= ns.lastTime then
+        if now - ns.lastTime > 0.25 then ns.eyeP = nil end -- (picked the gun up again: don't count the turn made meanwhile)
+        local dt = math.Clamp(now - ns.lastTime, 0, 0.1)
+        ns.lastTime = now
+
+        local mul = hg_sway_mul:GetFloat()
+        local zoomed = isfunction(wep.IsZoom) and wep:IsZoom()
+        local alive = IsValid(ply) and ply:Alive() and not IsValid(ply.FakeRagdoll)
+
+        -- a shot was fired (wep.lastShoot changes every time the gun fires)
+        if wep ~= ns.lastWep then
+            ns.lastWep, ns.lastShot = wep, wep.lastShoot
+        elseif wep.lastShoot ~= ns.lastShot then
+            ns.lastShot = wep.lastShoot
+            if mul > 0 and alive then
+                local k = (zoomed and KICK_ADS_MUL or 1) * (IsPistol(wep) and KICK_PISTOL_MUL or 1) * mul
+                ns.kVP = ns.kVP - KICK_PITCH * k * KICK_W * KICK_IMPULSE                       -- muzzle up
+                ns.kVR = ns.kVR + KICK_ROLL * k * KICK_W * KICK_IMPULSE * math.Rand(0.7, 1.2)   -- rolls the same way each time
+                ns.kVY = ns.kVY + KICK_YAW * k * KICK_W * KICK_IMPULSE * math.Rand(-1, 1)
+                ns.kVB = ns.kVB - KICK_BACK * k * KICK_W * KICK_IMPULSE                         -- slides back
+                -- the camera lifts a little with it (hg_sway_shake, 0 = off)
+                local shake = hg_sway_shake:GetFloat() * mul
+                if shake > 0 and isfunction(ViewPunch2) then
+                    local c = SHAKE_SHOT * shake * (zoomed and 0.6 or 1)
+                    ViewPunch2(Angle(-c, math.Rand(-0.4, 0.4) * c, math.Rand(-0.5, 0.5) * c))
+                end
+            end
+        end
+
+        -- aim delay: the gun stays behind when the camera turns
+        local eye = ply:EyeAngles()
+        if ns.eyeP then
+            local dP, dY = math.AngleDifference(eye.p, ns.eyeP), math.AngleDifference(eye.y, ns.eyeY)
+            if math.abs(dP) < 45 and math.abs(dY) < 45 and mul > 0 and alive then
+                local gain = (zoomed and LAG_GAIN_ADS or LAG_GAIN_HIP) * mul
+                local max = (zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(mul, 1)
+                ns.lagP = math.Clamp(ns.lagP - dP * gain, -max, max)
+                ns.lagY = math.Clamp(ns.lagY - dY * gain, -max, max)
+            end
+        end
+        ns.eyeP, ns.eyeY = eye.p, eye.y
+
+        -- springs (two small steps when a frame was long, so the spring stays stable)
+        local steps = dt > 0.02 and 2 or 1
+        local h = dt / steps
+        local lagW = zoomed and LAG_W_ADS or LAG_W_HIP
+        for _ = 1, steps do
+            ns.lagP, ns.lagVP = Spring(ns.lagP, ns.lagVP, lagW, LAG_Z, h)
+            ns.lagY, ns.lagVY = Spring(ns.lagY, ns.lagVY, lagW, LAG_Z, h)
+            ns.kP, ns.kVP = Spring(ns.kP, ns.kVP, KICK_W, KICK_Z, h)
+            ns.kY, ns.kVY = Spring(ns.kY, ns.kVY, KICK_W, KICK_Z, h)
+            ns.kR, ns.kVR = Spring(ns.kR, ns.kVR, KICK_W, KICK_Z, h)
+            ns.kB, ns.kVB = Spring(ns.kB, ns.kVB, KICK_W, KICK_Z, h)
+        end
+        ns.kP = math.Clamp(ns.kP, -KICK_PITCH_MAX, KICK_PITCH_MAX)
+        ns.kR = math.Clamp(ns.kR, -KICK_ROLL_MAX, KICK_ROLL_MAX)
+        ns.kB = math.Clamp(ns.kB, -KICK_BACK_MAX, KICK_BACK_MAX)
+
+        -- passive drift amplitude (fades in / out)
+        local idle = 0
+        if alive then
+            idle = Target(ply, wep) -- (the first value is the idle amplitude of the old style; rescaled below)
+            idle = idle * ((zoomed and NEW_AMP_ADS or NEW_AMP_HIP) / (zoomed and AMP_ADS or AMP_HIP))
+        end
+        ns.amp = Lerp(math.Clamp(dt * 4, 0, 1), ns.amp, idle)
+    end
+
+    if ns.amp < 0.0001 and math.abs(ns.lagP) + math.abs(ns.lagY) + math.abs(ns.kP) + math.abs(ns.kR) + math.abs(ns.kB) < 0.002 then return end
+
+    local p, y = Wave(now)
+    p, y = p * ns.amp, y * ns.amp
+    local pitch = p + ns.lagP + ns.kP
+    local yaw = y + ns.lagY + ns.kY
+    local roll = y * 0.25 - ns.lagY * 0.3 + ns.kR  -- banks a little into a turn
+    return Angle(pitch, yaw, roll), Vector(ns.kB, (y + ns.lagY) * NEW_POS_MUL, (p + ns.lagP) * NEW_POS_MUL)
+end
+
+-- the weapon base asks this: returns an angle offset and a position offset for the gun (or nothing)
+function hg.StaticGunSway(wep)
+    if hg_old_sway:GetBool() then return OldGunSway(wep) end
+    return NewGunSway(wep)
 end

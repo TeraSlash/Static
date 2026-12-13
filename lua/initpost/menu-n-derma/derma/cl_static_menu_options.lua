@@ -156,6 +156,7 @@ hg.settings.tbl["UI"]["hg_font"] = nil
 hg.settings:AddOpt("UI","hg_oldradialmenu", "Old Radial Menu")
 
 hg.settings:AddOpt("Weapons","hg_weaponshotblur_enable", "Shooting Blur")
+hg.settings:AddOpt("Weapons","hg_old_gun_sway", "Old gun sway & recoil")
 hg.settings:AddOpt("Weapons","hg_dynamic_mags", "Dynamic Ammo Inspect")
 hg.settings:AddOpt("Weapons","hg_zoomsensitivity", "Scope sensitivity")
 hg.settings:AddOpt("Weapons","hg_highpitchgunfire", "Toggle high pitched gunfire sounds inside buildings")
