@@ -9,9 +9,10 @@
 -- To add a skin: put <name>.vtf / <name>.vmt (VertexLitGeneric) and <name>_ui.vmt (UnlitGeneric, for the menu card) in
 -- materials/static/skins and add an entry to the list below.
 --
--- The skin textures are one UV atlas of the whole gun, so the skin replaces the model's gun materials. Materials whose
--- name contains one of "exclude" (hands, glass, lasers ...) are left alone; "match" limits it to materials with one of
--- those words in the name (if none matches, every non-excluded material is replaced).
+-- The skin textures are one UV atlas of the gun, so the skin replaces the model's gun materials:
+--   * "slots"  the sub-material numbers (0-based) to replace, if the weapon has fixed ones
+--   * "match"  otherwise every material with one of these words in its name
+--   * neither: every material that is not excluded (hands, glass, lasers ...)
 -- Console command hg_skin_debug (client): prints the material names of the weapon in your hands.
 
 hg = hg or {}
@@ -36,7 +37,8 @@ hg.WeaponSkins = {
             weaponName = "Walther P22",
             material = "static/skins/walther_tan",
             preview = "static/skins/walther_tan_ui",
-            match = {"p22", "walther"},
+            -- the P22 sets its own materials (slot 1 = the frame / grip texture, slot 0 = the rest); the skin is slot 1
+            slots = {1},
             desc = "Tan and gunmetal finish for the Walther P22.",
         },
     },
@@ -131,30 +133,40 @@ function hg.ApplyWeaponSkin(wep, model)
     if model.StaticSkinApplied == key then return end
     model.StaticSkinApplied = key
 
-    model:SetSubMaterial() -- clears every sub-material
+    -- take the previous skin off (only the slots it used), then let the weapon set its own materials again
+    if model.StaticSkinSlots then
+        for _, i in ipairs(model.StaticSkinSlots) do model:SetSubMaterial(i, "") end
+        model.StaticSkinSlots = nil
+        if wep.ModelCreated then wep:ModelCreated(model) end
+    end
     if not def then return end
 
-    local names = model:GetMaterials()
     local picked = {}
-    if def.match then
-        for i, name in ipairs(names) do
-            local lower = string.lower(name)
-            if not ExcludedMaterial(lower) then
-                for _, word in ipairs(def.match) do
-                    if string.find(lower, word, 1, true) then picked[#picked + 1] = i break end
+    if def.slots then
+        for _, i in ipairs(def.slots) do picked[#picked + 1] = i end
+    else
+        local names = model:GetMaterials()
+        if def.match then
+            for i, name in ipairs(names) do
+                local lower = string.lower(name)
+                if not ExcludedMaterial(lower) then
+                    for _, word in ipairs(def.match) do
+                        if string.find(lower, word, 1, true) then picked[#picked + 1] = i - 1 break end
+                    end
                 end
             end
         end
-    end
-    if #picked == 0 then
-        for i, name in ipairs(names) do
-            if not ExcludedMaterial(string.lower(name)) then picked[#picked + 1] = i end
+        if #picked == 0 then
+            for i, name in ipairs(names) do
+                if not ExcludedMaterial(string.lower(name)) then picked[#picked + 1] = i - 1 end
+            end
         end
     end
 
     for _, i in ipairs(picked) do
-        model:SetSubMaterial(i - 1, def.material)
+        model:SetSubMaterial(i, def.material)
     end
+    model.StaticSkinSlots = picked
 end
 
 concommand.Add("hg_skin_debug", function()
