@@ -708,6 +708,22 @@ local function GetItemIcon(config, id)
     return mat
 end
 
+-- skillset art: white silhouettes in materials/static/skillsets (chemist / infiltrator / assassin / damned)
+local SKILLSET_ART = {chemist = true, infiltrator = true, assassin = true, damned = true}
+local skillIcons = {}
+
+local function GetSkillIcon(id)
+    local cached = skillIcons[id]
+    if cached ~= nil then return cached or nil end
+
+    local mat
+    if SKILLSET_ART[id] then
+        mat = Material("static/skillsets/" .. id .. ".png", "smooth")
+    end
+    skillIcons[id] = mat or false
+    return mat
+end
+
 local function GetItemDesc(config, id, isSkill)
     if isSkill then
         local info = config.skillsets[id]
@@ -1521,7 +1537,7 @@ function hg.DrawLoadoutMenu(parentPanel)
                 surface.DrawRect(0, 0, w, h - infoH)
 
                 local artA = dim and 70 or 255
-                local mat = (not isSkill) and GetItemIcon(config, id)
+                local mat = isSkill and GetSkillIcon(id) or ((not isSkill) and GetItemIcon(config, id))
                 if mat then
                     DrawFitted(mat, U(14), U(10), w - U(28), h - infoH - U(20), artA)
                 else
