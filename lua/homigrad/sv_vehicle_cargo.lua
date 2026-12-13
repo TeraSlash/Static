@@ -287,6 +287,11 @@ local function Scan()
 	if not cv_on:GetBool() then
 		if next(pending) then pending = {} end
 
+		-- switched off: whatever is still frozen is let go
+		for ent in pairs(frozen) do
+			if IsValid(ent) then hg.ReleaseVehicleItem(ent) end
+		end
+
 		return
 	end
 
@@ -304,7 +309,11 @@ local function Scan()
 	local heldSet, fakeRagdolls = {}, {}
 	for _, ply in ipairs(player.GetAll()) do
 		local wep = ply:GetActiveWeapon()
-		if IsValid(wep) and IsValid(wep.CarryEnt) then heldSet[wep.CarryEnt] = true end
+		if IsValid(wep) and IsValid(wep.CarryEnt) then
+			heldSet[wep.CarryEnt] = true
+			-- (backup for any hands weapon that does not call the release itself)
+			if wep.CarryEnt.hgVehFrozen then hg.ReleaseVehicleItem(wep.CarryEnt) end
+		end
 
 		if ply:Alive() and IsValid(ply.FakeRagdoll) then fakeRagdolls[ply.FakeRagdoll] = true end
 	end

@@ -537,6 +537,9 @@ function SWEP:SetCarrying(ent, bone, pos, dist)
 	if not IsValid(owner) then return end
 
 	if IsValid(ent) or game.GetWorld() == ent then
+		-- grabbing something that froze inside a vehicle lets it go (sv_vehicle_cargo.lua)
+		if IsValid(ent) and ent.hgVehFrozen and hg.ReleaseVehicleItem then hg.ReleaseVehicleItem(ent) end
+
 		self.CarryEnt = ent
 		self.CarryBone = bone
 		self.CarryDist = dist
