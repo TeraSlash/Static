@@ -21,7 +21,7 @@
 hg = hg or {}
 
 hg.WeaponSkins = {
-    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak"},
+    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak", "m1911_grip"},
     list = {
         ["deagle_red"] = {
             name = "Red Deagle",
@@ -76,6 +76,17 @@ hg.WeaponSkins = {
             preview = "static/skins/knife_cyan_ui",
             desc = "Cyan finish for the M7 Bayonet.",
         },
+        ["m1911_grip"] = {
+            name = "Photo Grip M1911",
+            weapon = "weapon_m1911",
+            weaponName = "Colt M1911",
+            material = "static/skins/m1911_grip",
+            preview = "static/skins/m1911_grip_ui",
+            -- the model's body materials (m1911_exploded, _2, _tan, _custom ...); slides, sights, mounts, hammer, trigger,
+            -- grips of the other kits and the shells keep their own look
+            match = {"m1911_exploded"},
+            desc = "Dark finish with a photo on the wooden grip for the Colt M1911.",
+        },
         ["medkit_steak"] = {
             name = "Steak Dinner",
             weapon = "weapon_medkit_sh",
@@ -111,6 +122,7 @@ if SERVER then
         "usp_stars_suppressor.vtf", "usp_stars_suppressor.vmt", "usp_stars_ui.vmt",
         "knife_cyan.vtf", "knife_cyan.vmt", "knife_cyan_ui.vmt",
         "medkit_steak.vtf", "medkit_steak.vmt", "medkit_steak_ui.vmt",
+        "m1911_grip.vtf", "m1911_grip.vmt", "m1911_grip_ui.vmt",
     }) do
         resource.AddFile("materials/static/skins/" .. file_name)
     end

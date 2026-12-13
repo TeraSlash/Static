@@ -1,0 +1,9 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "static/skins/m1911_grip"
+	"$model" "1"
+	"$phong" "1"
+	"$phongexponent" "25"
+	"$phongboost" "0.5"
+	"$phongfresnelranges" "[0.3 0.6 1]"
+}
