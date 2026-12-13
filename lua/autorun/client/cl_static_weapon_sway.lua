@@ -164,9 +164,11 @@ end
 
 local NEW_AMP_HIP = 0.35       -- degrees of passive drift at the hip
 local NEW_AMP_ADS = 0.9        -- ... while aiming down sights
-local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.8, 0.6   -- how much of a camera turn the gun stays behind (degrees per degree)
-local LAG_MAX_HIP, LAG_MAX_ADS = 12, 5         -- the most it can trail (degrees)
-local LAG_W_HIP, LAG_W_ADS, LAG_Z = 8, 9.5, 0.62  -- how fast it catches up / how much it overshoots
+-- (numbers fitted to the reference clip: the gun is a spring that follows the camera)
+local LAG_GAIN_HIP, LAG_GAIN_ADS = 1.0, 0.7   -- how much of a camera turn the gun stays behind (degrees per degree)
+local LAG_MAX_HIP, LAG_MAX_ADS = 20, 5         -- the most it can trail (degrees)
+local LAG_W_HIP, LAG_W_ADS = 22, 8                -- how fast it catches up: hip = quick and clean, aiming = loose
+local LAG_Z_HIP, LAG_Z_ADS = 0.9, 0.3            -- how much it overshoots (low = swings past and drifts back)
 local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
 local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK, KICK_UP = 3.4, 2.4, 0.8, 0.9, 0.45  -- size of one hip shot (degrees / units)
 local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
@@ -238,12 +240,14 @@ local function NewGunSway(wep)
         ns.eyeP, ns.eyeY = eye.p, eye.y
 
         -- springs (two small steps when a frame was long, so the spring stays stable)
-        local steps = dt > 0.02 and 2 or 1
+        local steps = math.min(math.ceil(dt / 0.012), 8)
+        if steps < 1 then steps = 1 end
         local h = dt / steps
         local lagW = zoomed and LAG_W_ADS or LAG_W_HIP
+        local lagZ = zoomed and LAG_Z_ADS or LAG_Z_HIP
         for _ = 1, steps do
-            ns.lagP, ns.lagVP = Spring(ns.lagP, ns.lagVP, lagW, LAG_Z, h)
-            ns.lagY, ns.lagVY = Spring(ns.lagY, ns.lagVY, lagW, LAG_Z, h)
+            ns.lagP, ns.lagVP = Spring(ns.lagP, ns.lagVP, lagW, lagZ, h)
+            ns.lagY, ns.lagVY = Spring(ns.lagY, ns.lagVY, lagW, lagZ, h)
             ns.kP, ns.kVP = Spring(ns.kP, ns.kVP, KICK_W, KICK_Z, h)
             ns.kY, ns.kVY = Spring(ns.kY, ns.kVY, KICK_W, KICK_Z, h)
             ns.kR, ns.kVR = Spring(ns.kR, ns.kVR, KICK_W, KICK_Z, h)
