@@ -560,7 +560,7 @@ hook.Add("Post Post Pre Post Processing", "organism-effects", function()
 		if ((disorientation and disorientation > 3) or (brain and brain > 0.2) or lply.PlayerClassName == "headcrabzombie" or lply:GetNetVar("headcrab")) and lply:Alive() then
 			lply:SetDSP(130)
 		else
-			lply:SetDSP((lply.suiciding and lply:Alive()) and 130 or normaldsp)
+			lply:SetDSP((lply.suiciding and lply:Alive() and not lply:GetNWBool("StaticInstantSuicide", false)) and 130 or normaldsp)
 		end
 	end
 

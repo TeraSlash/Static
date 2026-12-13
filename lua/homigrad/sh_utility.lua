@@ -879,9 +879,8 @@ local IsValid = IsValid
 		util.AddNetworkString("rem_suicide_attempt")
 
 		local suicide_call_delay = 0.5
-		local suicide_call_window = 3
-		local suicide_calls_needed = 4
 
+		-- "suicide": no warning text or sound - the gun goes straight to the head and stays until you fire (run it again to lower it)
 		concommand.Add("suicide", function(ply)
 			if not IsValid(ply) or not ply:IsPlayer() then return end
 			if ply:GetNWFloat("rem_urges_end", 0) > CurTime() then return end
@@ -890,30 +889,12 @@ local IsValid = IsValid
 
 			local now = CurTime()
 			if (ply.suicideCallNext or 0) > now then return end
+			ply.suicideCallNext = now + suicide_call_delay
 
-			local org = ply.organism
-
-			if not ply.suiciding and org and (org.depression or 0) < 0.5 then
-				if (ply.suicideCallLast or 0) + suicide_call_window < now then ply.suicideCallCount = 0 end
-
-				ply.suicideCallLast = now
-				ply.suicideCallNext = now + suicide_call_delay
-				ply.suicideCallCount = (ply.suicideCallCount or 0) + 1
-
-				net.Start("rem_suicide_attempt")
-				net.WriteFloat(math.Clamp((ply.suicideCallCount - 1) / (suicide_calls_needed - 1), 0, 1))
-				net.Send(ply)
-
-				if ply.suicideCallCount >= suicide_calls_needed then
-					ply.suicideCallCount = 0
-					hg.StartSuicideUrge(ply, true)
-				end
-				return
-			end
-			if not ply.suiciding then
-				hg.StartSuicideUrge(ply)
-			else
+			if ply.suiciding then
 				ply.suiciding = false
+			else
+				hg.StartInstantSuicide(ply)
 			end
 		end)
 	end

@@ -1043,6 +1043,9 @@ hook.Add("Player Think", "suicidingaa", function(ply)
 		if ply:GetNWBool("suiciding", false) ~= suiciding then
 			ply:SetNWBool("suiciding", suiciding)
 		end
+		if not suiciding and ply:GetNWBool("StaticInstantSuicide", false) then
+			ply:SetNWBool("StaticInstantSuicide", false)
+		end
 
 		return
 	end
@@ -1821,7 +1824,9 @@ function SWEP:GetAdditionalValues()
 		
 		local amt = 1
 
-		if willsuicide > 0 then
+		if ply:GetNWBool("StaticInstantSuicide", false) then
+			amt = 1 -- the gun is at the head at once (no raise)
+		elseif willsuicide > 0 then
 			amt = 1 - math.max((willsuicide - CurTime()) / 5, 0)
 		else
 			amt = 1 - math.max((ply.startsuicide - CurTime() + 1), 0)

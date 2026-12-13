@@ -171,6 +171,38 @@ end
 
 hg.StartSuicideUrge = startUrge
 
+-- the "suicide" command: the gun goes to the head at once (no refusal text, no sounds, no timer) and stays there until you fire.
+-- Running the command again takes it away.
+function hg.StartInstantSuicide(ply)
+	if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return end
+	local org = ply.organism
+	if not org or not org.alive or org.heartstop or org.otrub then return end
+	if ply.remUrgeEnd or ply.suiciding then return end
+	if not hasSuicideWeapon(ply) then return end
+
+	if ply.selfharming then
+		hg.organism.EndSelfHarm(ply)
+	end
+
+	local cur = ply:GetActiveWeapon()
+	local ready = IsValid(cur) and cur.CanSuicide
+
+	autoEquipSuicideWeapon(ply)
+
+	local function go()
+		if not IsValid(ply) or not ply:Alive() or ply.suiciding or ply.remUrgeEnd then return end
+		local wep = ply:GetActiveWeapon()
+		if not IsValid(wep) or not wep.CanSuicide then return end
+
+		ply.startsuicide = CurTime() - 2
+		ply.suiciding = true
+		ply:SetNWBool("StaticInstantSuicide", true)
+	end
+
+	-- when a different weapon has to be taken out first, wait for it to be in hand (drawing it would cancel the pose)
+	if ready then go() else timer.Simple(0.6, go) end
+end
+
 timer.Create("rem_suicideurges_roll", 1, 0, function()
 	local now = CurTime()
 
