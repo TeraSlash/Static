@@ -163,13 +163,13 @@ end
 --   amp   the slow passive drift (stronger while moving, tired or hurt - see Target())
 
 local NEW_AMP_HIP = 0.35       -- degrees of passive drift at the hip
-local NEW_AMP_ADS = 0.9        -- ... while aiming down sights
+local NEW_AMP_ADS = 0.45       -- ... while aiming down sights
 -- (numbers fitted to the reference clip: the gun is a spring that follows the camera)
 local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.6, 1.4   -- how much of a camera turn the gun stays behind (degrees per degree)
 local LAG_MAX_HIP, LAG_MAX_ADS = 10, 10         -- the most it can trail (degrees)
-local LAG_W_HIP, LAG_W_ADS = 12, 7                -- how fast it catches up: hip = quick and clean, aiming = loose
-local LAG_Z_HIP, LAG_Z_ADS = 0.85, 0.35            -- how much it overshoots (low = swings past and drifts back)
-local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
+local LAG_W_HIP, LAG_W_ADS = 13, 12                -- how fast it catches up: hip = quick and clean, aiming = loose
+local LAG_Z_HIP, LAG_Z_ADS = 0.9, 0.7            -- how much it overshoots (low = swings past and drifts back)
+local KICK_W, KICK_Z = 22, 0.62                  -- how snappy a shot's kick is / how much it bounces
 local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK, KICK_UP = 3.4, 2.4, 0.8, 0.9, 0.45  -- size of one hip shot (degrees / units)
 local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
 local KICK_PISTOL_MUL = 1.5                      -- pistols kick harder
@@ -254,8 +254,12 @@ local function NewGunSway(wep)
         local h = dt / steps
         local lagW = zoomed and LAG_W_ADS or LAG_W_HIP
         local lagZ = zoomed and LAG_Z_ADS or LAG_Z_HIP
+        -- once the camera stops turning, damp harder so the gun settles instead of rocking back and forth
+        local still = 1 - math.Clamp((math.abs(ns.fP) + math.abs(ns.fY)) / 8, 0, 1)
+        lagZ = lagZ + (1.0 - lagZ) * still
+        local lagZP = math.max(lagZ, 0.95) -- up/down never rings
         for _ = 1, steps do
-            ns.lagP, ns.lagVP = Spring(ns.lagP, ns.lagVP, lagW, lagZ, h)
+            ns.lagP, ns.lagVP = Spring(ns.lagP, ns.lagVP, lagW, lagZP, h)
             ns.lagY, ns.lagVY = Spring(ns.lagY, ns.lagVY, lagW, lagZ, h)
             ns.kP, ns.kVP = Spring(ns.kP, ns.kVP, KICK_W, KICK_Z, h)
             ns.kY, ns.kVY = Spring(ns.kY, ns.kVY, KICK_W, KICK_Z, h)
