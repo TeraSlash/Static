@@ -165,23 +165,25 @@ end
 local NEW_AMP_HIP = 0.35       -- degrees of passive drift at the hip
 local NEW_AMP_ADS = 0.9        -- ... while aiming down sights
 -- (numbers fitted to the reference clip: the gun is a spring that follows the camera)
-local LAG_GAIN_HIP, LAG_GAIN_ADS = 1.0, 0.7   -- how much of a camera turn the gun stays behind (degrees per degree)
-local LAG_MAX_HIP, LAG_MAX_ADS = 20, 5         -- the most it can trail (degrees)
-local LAG_W_HIP, LAG_W_ADS = 22, 8                -- how fast it catches up: hip = quick and clean, aiming = loose
-local LAG_Z_HIP, LAG_Z_ADS = 0.9, 0.3            -- how much it overshoots (low = swings past and drifts back)
+local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.6, 0.7   -- how much of a camera turn the gun stays behind (degrees per degree)
+local LAG_MAX_HIP, LAG_MAX_ADS = 10, 5         -- the most it can trail (degrees)
+local LAG_W_HIP, LAG_W_ADS = 12, 8                -- how fast it catches up: hip = quick and clean, aiming = loose
+local LAG_Z_HIP, LAG_Z_ADS = 0.85, 0.3            -- how much it overshoots (low = swings past and drifts back)
 local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
 local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK, KICK_UP = 3.4, 2.4, 0.8, 0.9, 0.45  -- size of one hip shot (degrees / units)
 local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
 local KICK_PISTOL_MUL = 1.5                      -- pistols kick harder
 local KICK_PITCH_MAX, KICK_ROLL_MAX, KICK_BACK_MAX, KICK_UP_MAX = 10, 8, 3, 1.5
 local KICK_IMPULSE = 1 / 0.48                     -- spring speed that gives a shot its full size
-local NEW_POS_MUL = 0.3
+local NEW_POS_MUL = 0.12
+local LAG_PITCH_MUL = 0.6   -- up/down lag is weaker than left/right lag
+local LAG_FILTER = 0.045    -- seconds: smooths mouse steps so the gun doesn't jitter
 
 local ns = {
     amp = 0, lastTime = 0,
-    lagP = 0, lagY = 0, lagVP = 0, lagVY = 0,
+    lagP = 0, lagY = 0, lagVP = 0, lagVY = 0, fP = 0, fY = 0,
     kP = 0, kY = 0, kR = 0, kB = 0, kU = 0, kVP = 0, kVY = 0, kVR = 0, kVB = 0, kVU = 0,
-    lastWep = nil, lastShot = nil, eyeP = nil, eyeY = nil,
+    lastWep = nil, lastShot = nil, eyeP = nil, eyeY = nil, zoomed = false,
 }
 
 local function Spring(x, v, w, z, dt)
@@ -203,6 +205,7 @@ local function NewGunSway(wep)
 
         local mul = hg_sway_mul:GetFloat()
         local zoomed = isfunction(wep.IsZoom) and wep:IsZoom()
+        ns.zoomed = zoomed
         local alive = IsValid(ply) and ply:Alive() and not IsValid(ply.FakeRagdoll)
 
         -- a shot was fired (wep.lastShoot changes every time the gun fires)
@@ -230,11 +233,17 @@ local function NewGunSway(wep)
         local eye = ply:EyeAngles()
         if ns.eyeP then
             local dP, dY = math.AngleDifference(eye.p, ns.eyeP), math.AngleDifference(eye.y, ns.eyeY)
-            if math.abs(dP) < 45 and math.abs(dY) < 45 and mul > 0 and alive then
+            if math.abs(dP) < 45 and math.abs(dY) < 45 and mul > 0 and alive and dt > 0 then
+                -- turn speed, smoothed (raw per-frame mouse steps make the gun twitch)
+                local a = 1 - math.exp(-dt / LAG_FILTER)
+                ns.fP = ns.fP + (dP / dt - ns.fP) * a
+                ns.fY = ns.fY + (dY / dt - ns.fY) * a
                 local gain = (zoomed and LAG_GAIN_ADS or LAG_GAIN_HIP) * mul
                 local max = (zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(mul, 1)
-                ns.lagP = math.Clamp(ns.lagP - dP * gain, -max, max)
-                ns.lagY = math.Clamp(ns.lagY - dY * gain, -max, max)
+                ns.lagP = math.Clamp(ns.lagP - ns.fP * dt * gain * LAG_PITCH_MUL, -max * 1.5, max * 1.5)
+                ns.lagY = math.Clamp(ns.lagY - ns.fY * dt * gain, -max * 1.5, max * 1.5)
+            else
+                ns.fP, ns.fY = 0, 0
             end
         end
         ns.eyeP, ns.eyeY = eye.p, eye.y
@@ -272,10 +281,14 @@ local function NewGunSway(wep)
 
     local p, y = Wave(now)
     p, y = p * ns.amp, y * ns.amp
-    local pitch = p + ns.lagP + ns.kP
-    local yaw = y + ns.lagY + ns.kY
-    local roll = y * 0.25 - ns.lagY * 0.3 + ns.kR  -- banks a little into a turn
-    return Angle(pitch, yaw, roll), Vector(ns.kB, (y + ns.lagY) * NEW_POS_MUL, (p + ns.lagP) * NEW_POS_MUL + ns.kU)
+    -- soft limit (eases into the maximum instead of hitting a wall)
+    local lmax = (ns.zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(hg_sway_mul:GetFloat(), 1)
+    local lagP = lmax * math.tanh(ns.lagP / lmax)
+    local lagY = lmax * math.tanh(ns.lagY / lmax)
+    local pitch = p + lagP + ns.kP
+    local yaw = y + lagY + ns.kY
+    local roll = y * 0.25 - lagY * 0.15 + ns.kR  -- banks a little into a turn
+    return Angle(pitch, yaw, roll), Vector(ns.kB, (y + lagY) * NEW_POS_MUL, (p + lagP) * NEW_POS_MUL + ns.kU)
 end
 
 -- the weapon base asks this: returns an angle offset and a position offset for the gun (or nothing)
