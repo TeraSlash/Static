@@ -193,9 +193,12 @@ local function ExcludedMaterial(name)
     return false
 end
 
--- the model the weapon is drawn with in the hands (the atlas is made for it; the plain pickup model keeps its own look)
-local function SkinnableModel(wep)
-    return string.lower(wep.WorldModelFake or wep.WorldModelReal or wep.WorldModel or "")
+-- the atlas is made for the model the weapon is drawn with in the hands; the plain pickup model (the placeholder in
+-- SWEP.WorldModel of weapons that draw another model in the hands) keeps its own look
+local function IsPlaceholderModel(wep, modelName)
+    local hand = string.lower(wep.WorldModelFake or wep.WorldModelReal or "")
+    local placeholder = string.lower(wep.WorldModel or "")
+    return hand ~= "" and hand ~= modelName and placeholder == modelName
 end
 
 local function LastPart(name)
@@ -210,7 +213,7 @@ function hg.ApplyWeaponSkin(wep, model)
     local def = id ~= "" and hg.WeaponSkins.list[id] or nil
     local modelName = string.lower(model:GetModel() or "")
 
-    if def and (def.weapon ~= SkinClass(wep) or modelName ~= SkinnableModel(wep)) then
+    if def and (def.weapon ~= SkinClass(wep) or IsPlaceholderModel(wep, modelName)) then
         def = nil
     end
 
@@ -273,7 +276,11 @@ concommand.Add("hg_skin_debug", function()
     local model = wep.GetWM and wep:GetWM()
     if not IsValid(model) and modelshuy then model = modelshuy[wep.Model or wep.WorldModel] end -- medkits and the like
     if not IsValid(model) then print("no world model") return end
-    print("weapon", wep:GetClass(), "model", model:GetModel(), "skin", wep:GetNWString("StaticSkin", ""))
+    local cv = GetConVar("hmcd_weapon_skins")
+    print("weapon", wep:GetClass(), "(skin class " .. SkinClass(wep) .. ")", "model", model:GetModel())
+    print("skin on this weapon (server):", wep:GetNWString("StaticSkin", ""), "| applied here:", tostring(model.StaticSkinApplied))
+    print("your picks:", cv and cv:GetString() or "?")
+    print("WorldModelFake", tostring(wep.WorldModelFake), "WorldModelReal", tostring(wep.WorldModelReal), "WorldModel", tostring(wep.WorldModel))
     for i, name in ipairs(model:GetMaterials()) do
         print(i - 1, name, model:GetSubMaterial(i - 1))
     end
