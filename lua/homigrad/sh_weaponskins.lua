@@ -15,6 +15,7 @@
 --   * "materials"      {[last part of the model's material name] = material}: a different material per named material
 --                      (materials of the model that are not listed keep their look)
 --   * "slots"          the sub-material numbers (0-based) that get "material"
+--   * "bodygroups"     {[bodygroup] = value} kept on the model while the skin is on (for textures that only fit some variants)
 --   * "match"          otherwise every material with one of these words in its name gets "material"
 --   * none of them:    every material that is not excluded (hands, glass, lasers ...) gets "material"
 -- Console command hg_skin_debug (client): prints the material names of the weapon in your hands.
@@ -83,9 +84,10 @@ hg.WeaponSkins = {
             weaponName = "Colt M1911",
             material = "static/skins/m1911_grip",
             preview = "static/skins/m1911_grip_ui",
-            -- the model's body materials (m1911_exploded, _2, _tan, _custom ...); slides, sights, mounts, hammer, trigger,
-            -- grips of the other kits and the shells keep their own look
-            match = {"m1911_exploded"},
+            -- the texture only fits the plain frame and slide (material 0): the M1911 picks other frame / slide variants at
+            -- random (bodygroups 0 and 1), which use other materials, so a skinned M1911 is always drawn with the plain ones
+            slots = {0},
+            bodygroups = {[0] = 0, [1] = 0},
             desc = "Dark finish with a photo on the wooden grip for the Colt M1911.",
         },
         ["m45_dark"] = {
@@ -94,7 +96,8 @@ hg.WeaponSkins = {
             weaponName = "Colt M45A1",
             material = "static/skins/m45_dark",
             preview = "static/skins/m45_dark_ui",
-            match = {"m1911_exploded"}, -- same model as the M1911: only the body materials
+            slots = {1, 7, 15},
+            bodygroups = {[0] = 0, [1] = 2}, -- what the M45 is created with (see weapon_m45.lua)
             desc = "Dark finish with black checkered grips for the Colt M45A1.",
         },
         ["medkit_steak"] = {
@@ -219,6 +222,18 @@ local function LastPart(name)
     return string.lower(string.match(name, "([^/\\]+)$") or name)
 end
 
+local function EnforceBodygroups(model, def)
+    if not def or not def.bodygroups then return end
+    for index, value in pairs(def.bodygroups) do
+        local current = model:GetBodygroup(index)
+        if current ~= value then
+            model.StaticSkinBG = model.StaticSkinBG or {}
+            if model.StaticSkinBG[index] == nil then model.StaticSkinBG[index] = current end
+            model:SetBodygroup(index, value)
+        end
+    end
+end
+
 -- puts (or takes off) the weapon's skin on its world model; cheap when nothing changed
 function hg.ApplyWeaponSkin(wep, model)
     if not IsValid(wep) or not IsValid(model) then return end
@@ -238,6 +253,7 @@ function hg.ApplyWeaponSkin(wep, model)
     local same = model.StaticSkinApplied == key
     if same then
         -- nothing to do, unless the weapon reset its materials since (some set their own again)
+        EnforceBodygroups(model, def)
         local check = model.StaticSkinCheck
         if not check then return end
         local intact = true
@@ -255,9 +271,14 @@ function hg.ApplyWeaponSkin(wep, model)
             model.StaticSkinSlots = nil
             if wep.ModelCreated then wep:ModelCreated(model) end
         end
+        if model.StaticSkinBG then
+            for index, value in pairs(model.StaticSkinBG) do model:SetBodygroup(index, value) end
+            model.StaticSkinBG = nil
+        end
     end
     model.StaticSkinCheck = nil
     if not def then return end
+    EnforceBodygroups(model, def)
 
     local assign = {} -- {sub-material number, material}
     local test = hg.SkinSlotTest and hg.SkinSlotTest[id] -- set by the console command hg_skin_slots
