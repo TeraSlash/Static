@@ -13,7 +13,7 @@ if CLIENT then return end
 local function MakeConVar(name, default, help, min, max)
 	if ConVarExists(name) then return GetConVar(name) end
 
-	return CreateConVar(name, default, bit.bor(FCVAR_ARCHIVE, FCVAR_NOTIFY), help, min, max)
+	return CreateConVar(name, default, bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY), help, min, max)
 end
 
 local cv_on = MakeConVar("hg_vehicle_freeze", "1", "Things inside a vehicle freeze to it after a moment until picked up", 0, 1)

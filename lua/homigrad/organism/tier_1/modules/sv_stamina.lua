@@ -1,6 +1,6 @@
 
 local min, max, Round = math.min, math.max, math.Round
-local hg_organism_stamina_sprint_mul = CreateConVar("hg_organism_stamina_sprint_mul","1",{FCVAR_ARCHIVE,FCVAR_NOTIFY,FCVAR_NEVER_AS_STRING},"Multiply stamina drain when sprinting",0,10)
+local hg_organism_stamina_sprint_mul = CreateConVar("hg_organism_stamina_sprint_mul","1",{FCVAR_ARCHIVE,FCVAR_NOTIFY,FCVAR_NEVER_AS_STRING,FCVAR_REPLICATED},"Multiply stamina drain when sprinting",0,10)
 local panicattack_stamina_drain_mul = 1.35
 --local Organism = hg.organism
 hg.organism.module.stamina = {}
@@ -28,7 +28,7 @@ module[1] = function(org)
 	org.moveMaxSpeed = IsValid(owner) and owner:IsPlayer() and owner:GetMaxSpeed() or 250
 end
 
-local hg_infstamina = CreateConVar("hg_infstamina", "0", FCVAR_ARCHIVE + FCVAR_NOTIFY, "Toggle infinite stamina (excausts only from other organism effects, not from running/attacking)", 0, 1)
+local hg_infstamina = CreateConVar("hg_infstamina", "0", FCVAR_ARCHIVE + FCVAR_NOTIFY + FCVAR_REPLICATED, "Toggle infinite stamina (excausts only from other organism effects, not from running/attacking)", 0, 1)
 module[2] = function(owner, org, timeValue)
 	local stamina = org.stamina
 	

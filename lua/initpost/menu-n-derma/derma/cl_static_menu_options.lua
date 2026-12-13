@@ -1,9 +1,9 @@
 hg.settings = hg.settings or {}
 hg.settings.tbl = hg.settings.tbl or {}
 
-function hg.settings:AddOpt( strCategory, strConVar, strTitle, bDecimals, bString, category )
+function hg.settings:AddOpt( strCategory, strConVar, strTitle, bDecimals, bString, category, tblRange )
     self.tbl[strCategory] = self.tbl[strCategory] or {}
-    self.tbl[strCategory][strConVar] = { strCategory, strConVar, strTitle, bDecimals or false, bString or false, category }
+    self.tbl[strCategory][strConVar] = { strCategory, strConVar, strTitle, bDecimals or false, bString or false, category, tblRange }
 end
 local hg_firstperson_death = CreateClientConVar("hg_firstperson_death", "0", true, false, "Toggle first-person death camera view", 0, 0)
 local hg_font_default = "Lora"
@@ -121,17 +121,80 @@ hg.settings:AddOpt("Gameplay","deatheffect_death_screen", "Cinematic death scree
 hg.settings:AddOpt("Gameplay","hg_death_static", "Death static")
 hg.settings:AddOpt("Gameplay","hg_death_static_volume", "Death static loudness (%)", false, false, "int")
 if not game.IsDedicated() then
+	local function SV(convar, title, kind, decimals, range)
+		hg.settings:AddOpt("Serverside", convar, title, decimals, nil, kind, range)
+	end
+
+	-- already here
 	hg.settings:AddOpt("Serverside","hg_toughnpcs", "Tough npcs")
 	hg.settings:AddOpt("Serverside","hg_thirdperson", "Thirdperson (WIP)")
 	hg.settings:AddOpt("Serverside","hg_legacycam", "Legacy camera")
 	hg.settings:AddOpt("Serverside","hg_ragdollcombat", "Ragdoll combat mode")
-	hg.settings:AddOpt("Serverside","hg_movement_stamina_debuff", "Movement stamina debuff")
+	hg.settings:AddOpt("Serverside","hg_movement_stamina_debuff", "Movement stamina debuff", true, nil, "int", {0, 1})
 	hg.settings:AddOpt("Serverside","hg_furcity", "Furcity")
 	hg.settings:AddOpt("Serverside","hg_appearance_access_for_all", "Appearance full access for all", nil, nil, "bool")
 	hg.settings:AddOpt("Serverside","hg_healanims", "Heal & food animations")
 	hg.settings:AddOpt("Serverside","hg_aimtoshoot", "DarkRP-like shoot system (aim to shoot)")
 	hg.settings:AddOpt("Serverside","hg_slings", "Sling system")
-    hg.settings:AddOpt("Serverside","homicide_traitoramount", "Homicide: Traitor Amount", nil, nil, "int")
+	hg.settings:AddOpt("Serverside","homicide_traitoramount", "Homicide: Traitor Amount", nil, nil, "int")
+
+	-- survival / body
+	SV("hg_temperaturesystem", "Temperature system", "bool")
+	SV("hg_hungersystem", "Hunger system", "bool")
+	SV("hg_fallonsideland", "Fall over when landing sideways", "bool")
+	SV("hg_bloodimpacts", "Custom blood impact effects", "bool")
+	SV("hg_afk_limbs_off", "AFK players lose their limbs", "bool")
+	SV("hg_afk_limbs_off_time", "AFK limbs: seconds until it happens", "int", false, {10, 3600})
+
+	-- stamina & movement
+	SV("hg_infstamina", "Infinite stamina", "bool")
+	SV("hg_fake_stamina", "Stamina while ragdolled", "bool")
+	SV("hg_organism_stamina_sprint_mul", "Sprint stamina drain multiplier", "int", true, {0, 10})
+	SV("hg_inertiaenabled", "Movement inertia", "bool")
+	SV("hg_inertiamul", "Inertia multiplier", "int", true, {0.01, 5})
+	SV("hg_movement_speed_gain_mul", "Speed gain multiplier", "int", true, {0.01, 5})
+	SV("hg_movement_speed_lose_mul", "Speed loss multiplier", "int", true, {0.01, 5})
+	SV("hg_movement_weightmul_mul", "Weight slowdown multiplier", "int", true, {0.01, 5})
+	SV("hg_movement_lagcomp", "Movement lag compensation", "bool")
+	SV("hg_divejump", "Dive jumps (crouch + jump)", "bool")
+
+	-- ragdolls
+	SV("hg_euphoria", "Euphoria ragdolls (ragdolls react)", "bool")
+	SV("hg_euphoria_strength", "Euphoria strength", "int", true, {0.1, 3})
+	SV("hg_euphoria_corpses", "Euphoria on dying / dead bodies", "bool")
+	SV("hg_shitty_fake", "Simple fake (ragdoll) mode", "bool")
+	SV("hg_no_fake_in_cars", "No fake (ragdoll) in cars", "bool")
+
+	-- vehicles
+	SV("hg_vehicle_freeze", "Freeze items inside vehicles", "bool")
+	SV("hg_vehicle_freeze_delay", "Vehicle freeze delay (seconds)", "int", true, {0, 10})
+	SV("hg_vehicle_freeze_ragdolls", "Also freeze ragdolls in vehicles", "bool")
+	SV("hg_no_camera_in_cars", "No camera in cars", "bool")
+	SV("hg_glide_only_closest_seat", "Glide: enter only the closest seat", "bool")
+	SV("hg_glide_steering_realism", "Glide: realistic steering", "bool")
+
+	-- weapons & npcs
+	SV("hg_noorganismnpcs", "NPCs without organism system", "bool")
+	SV("hg_zombtwitching", "Zombies & barnacles twitch", "bool")
+	SV("hg_npcspreadmul", "NPC spread multiplier", "int", true, {0, 10})
+	SV("hg_npcfireratemul", "NPC burst delay multiplier", "int", true, {0, 10})
+	SV("hg_random_atts", "Random attachments on weapon spawn", "bool")
+	SV("hg_nomeleestop", "Melee: no stop-on-hit animation", "bool")
+	SV("hg_suppression_viewpunch", "Suppression view punch", "bool")
+	SV("hg_shoot_tinnitus", "Tinnitus from gunfire", "bool")
+	SV("hg_oldsights", "Old sights (no wobble when aiming)", "bool")
+	SV("hg_coolhands", "Cool hands on spawn", "bool")
+
+	-- server / round
+	SV("hg_sync", "Death sync (kick on death)", "bool")
+	SV("hg_norespawn", "Disable respawns", "bool")
+	SV("hg_radialinventory", "Radial inventory", "bool")
+	SV("hg_allow_homigrad", "Admin entity drag while spectating", "bool")
+	SV("hg_unreliable_nets", "Unreliable nets (optimisation)", "bool")
+	SV("deatheffect_spectator", "Death screen: allow spectating", "bool")
+	SV("deatheffect_compat", "Death screen: compatibility mode", "bool")
+	SV("deatheffect_options_delay", "Death screen: options delay (seconds)", "int", false, {0, 60})
+	SV("zchat_maxmessagelength", "Chat: max message length", "int", false, {16, 1024})
 end
 
 hg.settings:AddOpt("Debug","hg_show_hitposmuzzle", "Show weapon hitpos")
@@ -598,8 +661,10 @@ function SettingsRefreshContent()
             elseif convarType == "int" then
                 row.TextFrac = 0.4
                 local decimals = settingData[4] and 2 or 0
-                local min = convar:GetMin() or 0
-                local max = convar:GetMax() or 100
+                -- replicated convars don't carry their min/max to the client, so an option can give its own range
+                local range = settingData[7]
+                local min = range and range[1] or convar:GetMin() or 0
+                local max = range and range[2] or convar:GetMax() or 100
                 local function current() return decimals > 0 and convar:GetFloat() or convar:GetInt() end
 
                 local entry = vgui.Create("DTextEntry", row)

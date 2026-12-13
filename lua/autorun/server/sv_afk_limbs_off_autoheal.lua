@@ -12,8 +12,8 @@
 --   hg_afk_limbs_off_time 120 seconds without any input before it happens
 -- Test (super admin, on yourself): hg_afk_limbs_off_test
 
-local cv_enabled = CreateConVar("hg_afk_limbs_off", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY, "Blow off the limbs of players who are AFK, and keep them healed", 0, 1)
-local cv_time = CreateConVar("hg_afk_limbs_off_time", "120", FCVAR_ARCHIVE + FCVAR_NOTIFY, "Seconds without input before an AFK player loses their limbs", 10, 36000)
+local cv_enabled = CreateConVar("hg_afk_limbs_off", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY + FCVAR_REPLICATED, "Blow off the limbs of players who are AFK, and keep them healed", 0, 1)
+local cv_time = CreateConVar("hg_afk_limbs_off_time", "120", FCVAR_ARCHIVE + FCVAR_NOTIFY + FCVAR_REPLICATED, "Seconds without input before an AFK player loses their limbs", 10, 36000)
 
 local LIMBS = { "larm", "rarm", "lleg", "rleg" }
 

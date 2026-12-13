@@ -170,7 +170,7 @@ hook.Add("Should Fake Up", "organism", function(ply)
 	end
 end)
 
-local hg_unreliable_nets = ConVarExists("hg_unreliable_nets") and GetConVar("hg_unreliable_nets") or CreateConVar("hg_unreliable_nets", 0, FCVAR_ARCHIVE + FCVAR_SERVER_CAN_EXECUTE, "Toggle unreliable net messages for some of the expensive nets", 0, 1)
+local hg_unreliable_nets = ConVarExists("hg_unreliable_nets") and GetConVar("hg_unreliable_nets") or CreateConVar("hg_unreliable_nets", 0, FCVAR_ARCHIVE + FCVAR_SERVER_CAN_EXECUTE + FCVAR_REPLICATED, "Toggle unreliable net messages for some of the expensive nets", 0, 1)
 
 util.AddNetworkString("organism_send")
 util.AddNetworkString("organism_sendply")
