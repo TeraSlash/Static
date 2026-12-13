@@ -23,7 +23,7 @@
 hg = hg or {}
 
 hg.WeaponSkins = {
-    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak", "m1911_grip", "m45_dark"},
+    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak"},
     list = {
         ["deagle_red"] = {
             name = "CODE RED Deagle",
@@ -78,28 +78,6 @@ hg.WeaponSkins = {
             preview = "static/skins/knife_cyan_ui",
             desc = "Cyan finish for the M7 Bayonet.",
         },
-        ["m1911_grip"] = {
-            name = "Photo Grip M1911",
-            weapon = "weapon_m1911",
-            weaponName = "Colt M1911",
-            material = "static/skins/m1911_grip",
-            preview = "static/skins/m1911_grip_ui",
-            -- the texture only fits the plain frame and slide (material 0): the M1911 picks other frame / slide variants at
-            -- random (bodygroups 0 and 1), which use other materials, so a skinned M1911 is always drawn with the plain ones
-            slots = {0},
-            bodygroups = {[0] = 0, [1] = 0},
-            desc = "Dark finish with a photo on the wooden grip for the Colt M1911.",
-        },
-        ["m45_dark"] = {
-            name = "Blackout Colt M45A1",
-            weapon = "weapon_m45",
-            weaponName = "Colt M45A1",
-            material = "static/skins/m45_dark",
-            preview = "static/skins/m45_dark_ui",
-            slots = {1, 7, 15},
-            bodygroups = {[0] = 0, [1] = 2}, -- what the M45 is created with (see weapon_m45.lua)
-            desc = "Dark finish with black checkered grips for the Colt M45A1.",
-        },
         ["medkit_steak"] = {
             name = "Steak Dinner Medkit",
             weapon = "weapon_medkit_sh",
@@ -142,8 +120,6 @@ if SERVER then
         "usp_stars_suppressor.vtf", "usp_stars_suppressor.vmt", "usp_stars_ui.vmt",
         "knife_cyan.vtf", "knife_cyan.vmt", "knife_cyan_ui.vmt",
         "medkit_steak.vtf", "medkit_steak.vmt", "medkit_steak_ui.vmt",
-        "m1911_grip.vtf", "m1911_grip.vmt", "m1911_grip_ui.vmt",
-        "m45_dark.vtf", "m45_dark.vmt", "m45_dark_ui.vmt",
     }) do
         resource.AddFile("materials/static/skins/" .. file_name)
     end
