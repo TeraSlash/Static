@@ -21,7 +21,7 @@
 hg = hg or {}
 
 hg.WeaponSkins = {
-    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak", "m1911_grip"},
+    order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak", "m1911_grip", "m45_dark"},
     list = {
         ["deagle_red"] = {
             name = "Red Deagle",
@@ -87,6 +87,16 @@ hg.WeaponSkins = {
             match = {"m1911_exploded"},
             desc = "Dark finish with a photo on the wooden grip for the Colt M1911.",
         },
+        ["m45_dark"] = {
+            name = "Blacked-out M45A1",
+            weapon = "weapon_m45a1",
+            alias = {"weapon_m45"}, -- other class names of the same gun
+            weaponName = "Colt M45A1",
+            material = "static/skins/m45_dark",
+            preview = "static/skins/m45_dark_ui",
+            match = {"m1911_exploded"}, -- same model as the M1911: only the body materials
+            desc = "Dark finish with black checkered grips for the Colt M45A1.",
+        },
         ["medkit_steak"] = {
             name = "Steak Dinner",
             weapon = "weapon_medkit_sh",
@@ -97,6 +107,13 @@ hg.WeaponSkins = {
         },
     },
 }
+
+-- class name -> the class the skins are filed under (a skin can list other class names of the same gun as "alias")
+hg.WeaponSkinClass = {}
+for _, def in pairs(hg.WeaponSkins.list) do
+    for _, other in ipairs(def.alias or {}) do hg.WeaponSkinClass[other] = def.weapon end
+end
+local function SkinClass(wep) local c = wep:GetClass() return hg.WeaponSkinClass[c] or c end
 
 local EXCLUDE = {"hand", "arms", "glove", "sleeve", "glass", "lens", "laser", "reticle", "holo", "flare"}
 
@@ -123,15 +140,17 @@ if SERVER then
         "knife_cyan.vtf", "knife_cyan.vmt", "knife_cyan_ui.vmt",
         "medkit_steak.vtf", "medkit_steak.vmt", "medkit_steak_ui.vmt",
         "m1911_grip.vtf", "m1911_grip.vmt", "m1911_grip_ui.vmt",
+        "m45_dark.vtf", "m45_dark.vmt", "m45_dark_ui.vmt",
     }) do
         resource.AddFile("materials/static/skins/" .. file_name)
     end
 
     -- the skin this player wants on this weapon ("" = none)
     local function SkinFor(ply, wep)
-        local id = hg.GetWeaponSkinPrefs(ply)[wep:GetClass()]
+        local class = SkinClass(wep)
+        local id = hg.GetWeaponSkinPrefs(ply)[class]
         local def = isstring(id) and hg.WeaponSkins.list[id]
-        if def and def.weapon == wep:GetClass() then return id end
+        if def and def.weapon == class then return id end
         return ""
     end
 
@@ -191,7 +210,7 @@ function hg.ApplyWeaponSkin(wep, model)
     local def = id ~= "" and hg.WeaponSkins.list[id] or nil
     local modelName = string.lower(model:GetModel() or "")
 
-    if def and (def.weapon ~= wep:GetClass() or modelName ~= SkinnableModel(wep)) then
+    if def and (def.weapon ~= SkinClass(wep) or modelName ~= SkinnableModel(wep)) then
         def = nil
     end
 
