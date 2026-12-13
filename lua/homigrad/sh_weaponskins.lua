@@ -25,7 +25,9 @@ hg.WeaponSkins = {
             weaponName = "Desert Eagle",
             material = "static/skins/deagle_red",
             preview = "static/skins/deagle_red_ui",
-            match = {"deagle"},
+            -- the body materials of the model (plastic / normal / black / wood / gold / chrome variants); the clip,
+            -- tritium sights, grip tape, shells and the annihilator parts keep their own look
+            match = {"ur_deagle/deagle"},
             desc = "Code Red finish for the Desert Eagle. Shows on every Desert Eagle you pick up.",
         },
         ["walther_tan"] = {
