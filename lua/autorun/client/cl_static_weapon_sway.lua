@@ -165,10 +165,10 @@ end
 local NEW_AMP_HIP = 0.35       -- degrees of passive drift at the hip
 local NEW_AMP_ADS = 0.9        -- ... while aiming down sights
 -- (numbers fitted to the reference clip: the gun is a spring that follows the camera)
-local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.6, 0.7   -- how much of a camera turn the gun stays behind (degrees per degree)
-local LAG_MAX_HIP, LAG_MAX_ADS = 10, 5         -- the most it can trail (degrees)
-local LAG_W_HIP, LAG_W_ADS = 12, 8                -- how fast it catches up: hip = quick and clean, aiming = loose
-local LAG_Z_HIP, LAG_Z_ADS = 0.85, 0.3            -- how much it overshoots (low = swings past and drifts back)
+local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.6, 1.4   -- how much of a camera turn the gun stays behind (degrees per degree)
+local LAG_MAX_HIP, LAG_MAX_ADS = 10, 10         -- the most it can trail (degrees)
+local LAG_W_HIP, LAG_W_ADS = 12, 7                -- how fast it catches up: hip = quick and clean, aiming = loose
+local LAG_Z_HIP, LAG_Z_ADS = 0.85, 0.35            -- how much it overshoots (low = swings past and drifts back)
 local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
 local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK, KICK_UP = 3.4, 2.4, 0.8, 0.9, 0.45  -- size of one hip shot (degrees / units)
 local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
@@ -240,7 +240,7 @@ local function NewGunSway(wep)
                 ns.fY = ns.fY + (dY / dt - ns.fY) * a
                 local gain = (zoomed and LAG_GAIN_ADS or LAG_GAIN_HIP) * mul
                 local max = (zoomed and LAG_MAX_ADS or LAG_MAX_HIP) * math.max(mul, 1)
-                ns.lagP = math.Clamp(ns.lagP - ns.fP * dt * gain * LAG_PITCH_MUL, -max * 1.5, max * 1.5)
+                ns.lagP = math.Clamp(ns.lagP - ns.fP * dt * gain * (zoomed and 0.85 or LAG_PITCH_MUL), -max * 1.5, max * 1.5)
                 ns.lagY = math.Clamp(ns.lagY - ns.fY * dt * gain, -max * 1.5, max * 1.5)
             else
                 ns.fP, ns.fY = 0, 0
