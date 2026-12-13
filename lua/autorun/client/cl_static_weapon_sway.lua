@@ -293,10 +293,10 @@ local function NewGunSway(wep)
     local yaw = y + lagY + ns.kY     -- + = muzzle to the left
     local roll = y * 0.25 - lagY * 0.15 + ns.kR  -- banks a little into a turn
     -- NOTE: the weapon base applies AdditionalAng2 / AdditionalPos2 in a frame that is rolled 90 degrees, so the slots are
-    --   Ang2: [1] = sideways (+ = muzzle right), [2] = up/down (+ = muzzle down), [3] = roll
-    --   Pos2: [1] = forward/back, [2] = up/down (+ = down), [3] = sideways (+ = left)
-    -- (the walk bob in the base uses them the same way)
-    return Angle(-yaw, pitch, roll), Vector(ns.kB, (p + lagP) * NEW_POS_MUL - ns.kU, (y + lagY) * NEW_POS_MUL)
+    --   Ang2: [1] = sideways (+ = muzzle left), [2] = up/down (+ = muzzle UP), [3] = roll
+    --   Pos2: [1] = forward/back, [2] = up/down (+ = up), [3] = sideways (+ = right)
+    -- (the base's own recoil and walk bob use them the same way)
+    return Angle(yaw, -pitch, roll), Vector(ns.kB, -(p + lagP) * NEW_POS_MUL + ns.kU, -(y + lagY) * NEW_POS_MUL)
 end
 
 -- the weapon base asks this: returns an angle offset and a position offset for the gun (or nothing)
