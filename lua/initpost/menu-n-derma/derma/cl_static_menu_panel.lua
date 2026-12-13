@@ -1,6 +1,6 @@
 local PANEL = {}
 local curent_panel 
-local red_select = Color(192,0,0)
+local red_select = Color(255,74,43) -- signal red from the logo sheet
 local menu_music_default_path = "sound/rem_mainmenu.mp3"
 local menu_music_appearance_path = "sound/rem_appearencemenu.mp3"
 local menu_music_flags = "noblock noplay"
@@ -196,11 +196,13 @@ end
 hook.Add("OnScreenSizeChanged", "ZCity_MainMenu_UIFonts", CreateImageFonts)
 CreateImageFonts()
 
-local col_panel = Color(20, 20, 22, 248)
-local col_card = Color(30, 30, 33, 240)
-local col_text = Color(238, 238, 241)
-local col_text_dim = Color(154, 154, 160)
-local col_label = Color(172, 172, 178)
+-- palette from the logo sheet: warm black #0B0B0C, ink #1A1A1C, paper #EDEDED, signal #FF4A2B
+local col_signal = Color(255, 74, 43)
+local col_panel = Color(11, 11, 12, 248)
+local col_card = Color(26, 26, 28, 240)
+local col_text = Color(237, 237, 237)
+local col_text_dim = Color(154, 152, 148)
+local col_label = Color(172, 170, 166)
 
 local function FitText(text, font, maxW)
     surface.SetFont(font)
@@ -283,14 +285,14 @@ function PANEL:InitializeMarkup()
 	local gm = splasheh[math.random(#splasheh)] .. " | " .. string.NiceName(mapname) 
 
     if hg.PluvTown.Active then
-        local text = "<font=ZC_MM_Title><colour=199,2,2>    </colour>City</font>\n<font=ZCity_Menu_Tiny><colour=105,105,105>" .. gm .. "</colour></font>"
+        local text = "<font=ZC_MM_Title><colour=255,74,43>    </colour>City</font>\n<font=ZCity_Menu_Tiny><colour=105,105,105>" .. gm .. "</colour></font>"
 
         self.SelectedPluv = table.Random(hg.PluvTown.PluvMats)
 
         return markup.Parse(text)
     end
 
-    local text = "<font=ZC_MM_Title><colour=199,2,2,255>Z</colour>-City</font>\n<font=ZCity_Menu_Tiny><colour=105,105,105>" .. gm .. "</colour></font>"
+    local text = "<font=ZC_MM_Title><colour=255,74,43,255>Z</colour>-City</font>\n<font=ZCity_Menu_Tiny><colour=105,105,105>" .. gm .. "</colour></font>"
     return markup.Parse(text)
 end
 
@@ -568,9 +570,9 @@ function PANEL:CreateProfileInfo()
         local tabH = S(54)
         local tabW = S(6) + S(18) + tw + S(24)
         local tabX = math.floor((w - tabW) / 2)
-        surface.SetDrawColor(24, 24, 26, 240)
+        surface.SetDrawColor(26, 26, 28, 240)
         DrawSlanted(tabX, 0, tabW, tabH)
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(col_signal)
         surface.DrawRect(tabX, 0, S(6), tabH)
         draw.SimpleText(name, "ZC_UI_Name", tabX + S(24), tabH / 2, col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
@@ -580,9 +582,9 @@ function PANEL:CreateProfileInfo()
         draw.SimpleText(into .. " / " .. XP_PER_LEVEL .. " XP", "ZC_UI_Level", w, rowY, col_label, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 
         local barY, barH = S(95), math.max(2, S(5))
-        surface.SetDrawColor(70, 70, 74, 200)
+        surface.SetDrawColor(58, 58, 60, 200)
         surface.DrawRect(0, barY, w, barH)
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(col_signal)
         surface.DrawRect(0, barY, math.floor(w * into / XP_PER_LEVEL), barH)
     end
 
@@ -610,9 +612,9 @@ function PANEL:CreateTopPlayersTicker()
             this.NextRefresh = CurTime() + menu_news.refresh
         end
 
-        surface.SetDrawColor(0, 0, 0, 185)
+        surface.SetDrawColor(11, 11, 12, 200)
         surface.DrawRect(0, 0, w, h)
-        surface.SetDrawColor(255, 255, 255, 70)
+        surface.SetDrawColor(255, 74, 43, 170)
         surface.DrawRect(0, h - MenuUnit(1), w, MenuUnit(1))
 
         surface.SetFont("ZCity_Menu_Tiny")
@@ -730,7 +732,7 @@ function PANEL:CreateSidePanel()
     card.Paint = function(this, w, h)
         surface.SetDrawColor(col_card)
         DrawSlanted(0, 0, cardWTop, h)
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(col_signal)
         surface.DrawRect(0, 0, S(5), h)
 
         local padL = S(18)
@@ -1275,11 +1277,11 @@ function PANEL:AddSelect(pParent, id, y, tbl, barH)
 
     function btn:Paint(w, h)
         local hl = math.max(self.HoverLerp or 0, (self.ActiveLerp or 0) * 0.8)
-        surface.SetDrawColor(Lerp(hl, 33, 58), Lerp(hl, 33, 58), Lerp(hl, 36, 62), 238)
+        surface.SetDrawColor(Lerp(hl, 26, 50), Lerp(hl, 26, 50), Lerp(hl, 28, 52), 238)
         DrawSlanted(0, 0, wTop, h)
 
         if hl > 0.01 then
-            surface.SetDrawColor(255, 255, 255, 255 * hl)
+            surface.SetDrawColor(255, 74, 43, 255 * hl)
             surface.DrawRect(0, 0, S(3), h)
         end
 
@@ -1291,7 +1293,7 @@ function PANEL:AddSelect(pParent, id, y, tbl, barH)
         -- a fresh autopsy report is waiting
         if tbl.Title == "Autopsy Report" and hg.AutopsyUnseen then
             local pulse = 150 + 105 * math.abs(math.sin(CurTime() * 3))
-            draw.SimpleText("NEW", "ZC_UI_NumBar", w - S(34), h / 2, Color(255, 255, 255, pulse), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            draw.SimpleText("NEW", "ZC_UI_NumBar", w - S(34), h / 2, Color(255, 74, 43, pulse), TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
         end
         return true
     end
@@ -1358,7 +1360,7 @@ function PANEL:BuildDock(strTitle, fnBuild, fnWidth)
     dock.Paint = function(this, w, h)
         local lowStart, lowH = h * 0.55, h * 0.45
 
-        surface.SetDrawColor(14, 14, 16, 246)
+        surface.SetDrawColor(11, 11, 12, 246)
         for y = 0, h - 1, STRIP do
             local x = math.floor(SLOPE * y)
             surface.DrawRect(x, y, w - x, math.min(STRIP, h - y))
@@ -1366,7 +1368,7 @@ function PANEL:BuildDock(strTitle, fnBuild, fnWidth)
 
         -- a little lighter at the top, darker towards the bottom, like the mockups
         surface.SetMaterial(dockGradient)
-        surface.SetDrawColor(30, 30, 34, 120)
+        surface.SetDrawColor(26, 26, 28, 120)
         for y = 0, h - 1, STRIP do
             local x = math.floor(SLOPE * y)
             local sh = math.min(STRIP, h - y)
@@ -1383,9 +1385,9 @@ function PANEL:BuildDock(strTitle, fnBuild, fnWidth)
             end
         end
 
-        -- the white edge, leaning exactly like the side panel's edge
+        -- the signal-red edge, leaning exactly like the side panel's edge
         draw.NoTexture()
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(255, 74, 43, 255)
         local lean = SLOPE * h
         surface.DrawPoly({
             {x = 0, y = 0},

@@ -38,16 +38,18 @@ end
 hook.Add("OnScreenSizeChanged", "Static_UIKitFonts", CreateFonts)
 CreateFonts()
 
+-- palette follows the logo sheet: warm black #0B0B0C, ink #1A1A1C, paper #EDEDED, signal #FF4A2B
 K.c = {
-    text = Color(238, 238, 241),
-    dim = Color(154, 154, 160),
-    label = Color(172, 172, 178),
-    card = Color(30, 30, 33, 235),
-    card2 = Color(24, 24, 27, 235),
+    text = Color(237, 237, 237),
+    dim = Color(154, 152, 148),
+    label = Color(172, 170, 166),
+    card = Color(26, 26, 28, 235),
+    card2 = Color(20, 20, 22, 235),
     line = Color(255, 255, 255, 40),
     line2 = Color(255, 255, 255, 90),
-    white = Color(255, 255, 255),
-    ink = Color(12, 12, 14),
+    white = Color(237, 237, 237),
+    ink = Color(11, 11, 12),
+    accent = Color(255, 74, 43),
 }
 local c = K.c
 
@@ -150,15 +152,14 @@ function K.Button(parent, label, onClick, primary)
     btn.Paint = function(self, w, h)
         local slant = U(6)
         if self.Primary then
-            local v = Lerp(self.Hover, 222, 255)
-            surface.SetDrawColor(v, v, v, 255)
+            surface.SetDrawColor(255, Lerp(self.Hover, 74, 100), Lerp(self.Hover, 43, 68), 255)
             K.Slanted(0, 0, w, h, slant)
             K.Text(string.upper(self.Label), "ZC_K_Btn", w / 2 - slant / 2, h / 2, c.ink, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         else
-            local v = Lerp(self.Hover, 30, 56)
-            surface.SetDrawColor(v, v, v + 3, 240)
+            local v = Lerp(self.Hover, 26, 50)
+            surface.SetDrawColor(v, v, v + 2, 240)
             K.Slanted(0, 0, w, h, slant)
-            surface.SetDrawColor(255, 255, 255, 40 + 80 * self.Hover)
+            surface.SetDrawColor(255, Lerp(self.Hover, 255, 74), Lerp(self.Hover, 255, 43), 40 + 150 * self.Hover)
             surface.DrawRect(0, 0, w - slant, 1)
             surface.DrawRect(0, h - 1, w, 1)
             K.Text(string.upper(self.Label), "ZC_K_Btn", w / 2 - slant / 2, h / 2, c.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -253,11 +254,11 @@ function K.NavList(parent, items, getActive, onSelect, width)
         end
         btn.Paint = function(self, w, h)
             local hl = math.max(self.Hover, self.Active * 0.85)
-            local v = Lerp(hl, 30, 58)
-            surface.SetDrawColor(v, v, v + 3, item.disabled and 150 or 240)
+            local v = Lerp(hl, 26, 52)
+            surface.SetDrawColor(v, v, v + 2, item.disabled and 150 or 240)
             K.Slanted(0, 0, w, h, U(8))
             if hl > 0.02 then
-                surface.SetDrawColor(255, 255, 255, 255 * hl)
+                surface.SetDrawColor(255, 74, 43, 255 * hl)
                 surface.DrawRect(0, 0, U(3), h)
             end
             local col = item.disabled and col_disabled or c.text
@@ -290,7 +291,11 @@ function K.SkinScroll(scroll)
         surface.DrawRect(0, 0, w, h)
     end
     function bar.btnGrip:Paint(w, h)
-        surface.SetDrawColor(255, 255, 255, self:IsHovered() and 200 or 110)
+        if self:IsHovered() then
+            surface.SetDrawColor(255, 74, 43, 230)
+        else
+            surface.SetDrawColor(237, 237, 237, 110)
+        end
         surface.DrawRect(0, 0, w, h)
     end
 end
@@ -298,15 +303,15 @@ end
 function K.SkinEntry(entry, placeholder)
     entry:SetFont("ZC_K_Small")
     entry:SetTextColor(c.text)
-    entry:SetCursorColor(c.white)
+    entry:SetCursorColor(c.accent)
     entry.Paint = function(self, w, h)
         surface.SetDrawColor(14, 14, 16, 240)
         surface.DrawRect(0, 0, w, h)
-        K.Outline(0, 0, w, h, Color(255, 255, 255, self:HasFocus() and 140 or 60))
+        K.Outline(0, 0, w, h, self:HasFocus() and Color(255, 74, 43, 210) or Color(255, 255, 255, 60))
         if placeholder and self:GetText() == "" and not self:HasFocus() then
             K.Text(string.upper(placeholder), "ZC_K_Kicker", U(14), h / 2, c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
-        self:DrawTextEntryText(c.text, Color(90, 90, 96), c.white)
+        self:DrawTextEntryText(c.text, Color(255, 74, 43, 90), c.accent)
     end
 end
 
@@ -357,10 +362,9 @@ function K.Toggle(parent, get, set)
         local on = get() and 1 or 0
         self.Anim = Lerp(math.min(FrameTime() * 14, 1), self.Anim, on)
         local a = self.Anim
-        local v = Lerp(a, 36, 226)
-        surface.SetDrawColor(v, v, v + 2, 255)
+        surface.SetDrawColor(Lerp(a, 36, 255), Lerp(a, 36, 74), Lerp(a, 38, 43), 255)
         surface.DrawRect(0, 0, w, h)
-        K.Outline(0, 0, w, h, Color(255, 255, 255, 60 + 80 * a))
+        K.Outline(0, 0, w, h, Color(255, Lerp(a, 255, 120), Lerp(a, 255, 96), 60 + 80 * a))
         local kw = U(22)
         local kx = Lerp(a, U(4), w - kw - U(4))
         local k = Lerp(a, 128, 14)
@@ -392,7 +396,7 @@ function K.Slider(parent, width, get01, set01, text)
         local tx, tw = 0, w - valueW
         surface.SetDrawColor(255, 255, 255, 40)
         surface.DrawRect(tx, h / 2 - 1, tw, 2)
-        surface.SetDrawColor(255, 255, 255, 235)
+        surface.SetDrawColor(255, 74, 43, 255)
         surface.DrawRect(tx, h / 2 - 1, tw * self.Frac, 2)
         local kx = math.Clamp(tw * self.Frac - U(4), 0, tw - U(8))
         surface.DrawRect(kx, h / 2 - U(9), U(8), U(18))
@@ -426,7 +430,7 @@ function K.DrawCard(x, y, w, h, accent)
     surface.SetDrawColor(c.card)
     surface.DrawRect(x, y, w, h)
     if accent then
-        surface.SetDrawColor(255, 255, 255, 255)
+        surface.SetDrawColor(255, 74, 43, 255)
         surface.DrawRect(x, y, U(3), h)
     end
 end

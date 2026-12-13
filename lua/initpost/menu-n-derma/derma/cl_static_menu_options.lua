@@ -349,7 +349,7 @@ local settings_color_whitey = Color(255,255,255,240)
 local settings_color_dim = Color(60,60,60,180)
 local settings_color_text = Color(225,225,225)
 local settings_color_text_dim = Color(160,160,160)
-local settings_color_accent = Color(235,235,240)
+local settings_color_accent = Color(255,74,43)
 
 local tex_gradient_d = surface.GetTextureID("vgui/gradient-d")
 local tex_gradient_r = surface.GetTextureID("vgui/gradient-r")
@@ -897,7 +897,7 @@ local function KeybindsCreateBinder(parent, bindName, slot)
     function binder:Paint(w, h)
         surface.SetDrawColor(14, 14, 16, 240)
         surface.DrawRect(0, 0, w, h)
-        K.Outline(0, 0, w, h, Color(255, 255, 255, self:IsHovered() and 150 or 60))
+        K.Outline(0, 0, w, h, self:IsHovered() and Color(255, 74, 43, 200) or Color(255, 255, 255, 60))
         K.Text(self.Trapping and "PRESS A BUTTON" or KeybindsFormatKey(self:GetValue()), "ZC_K_Btn", w / 2, h / 2, kc.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         return true
     end
@@ -1023,7 +1023,7 @@ local function InfoBuildRank(content)
         K.Text("LEVEL " .. level, "ZC_K_Kicker", barX, U(82), kc.text)
         K.Text(into .. " / " .. XP_PER_LEVEL .. " XP", "ZC_K_Kicker", barX + barW, U(82), kc.label, TEXT_ALIGN_RIGHT)
         K.Box(barX, U(102), barW, U(6), Color(255, 255, 255, 36))
-        K.Box(barX, U(102), math.floor(barW * into / XP_PER_LEVEL), U(6), kc.white)
+        K.Box(barX, U(102), math.floor(barW * into / XP_PER_LEVEL), U(6), kc.accent)
     end
 
     -- stat cards
@@ -1134,7 +1134,7 @@ local function InfoBuildRank(content)
             local mine = row.steamid == myId
             if mine then
                 K.Box(0, y, w, U(40), Color(255, 255, 255, 26))
-                K.Box(0, y, U(3), U(40), kc.white)
+                K.Box(0, y, U(3), U(40), kc.accent)
             end
             K.Text(string.format("%02d", i), "ZC_K_Small", U(14), y + U(20), kc.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             K.Text(K.Fit(row.name, "ZC_K_Text", w - U(220)), "ZC_K_Text", U(56), y + U(20), kc.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
@@ -1180,7 +1180,7 @@ local function InfoBuildLeaderboard(content)
                 self.Hover = LerpFT(0.2, self.Hover, self:IsHovered() and 1 or 0)
                 surface.SetDrawColor(30 + 16 * self.Hover, 30 + 16 * self.Hover, 33 + 16 * self.Hover, 235)
                 surface.DrawRect(0, 0, w, h)
-                if rank <= 3 then K.Box(0, 0, U(3), h, kc.white) end
+                if rank <= 3 then K.Box(0, 0, U(3), h, kc.accent) end
                 K.Text(string.format("%02d", rank), "ZC_K_Small", U(18), h / 2, kc.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 K.Text(K.Fit(data.name, "ZC_K_Text", w - U(420)), "ZC_K_Text", U(116), U(22), kc.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 K.Text(string.format("K/D %.2f", data.kd), "ZC_K_Kicker", U(116), U(45), kc.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
@@ -1289,7 +1289,7 @@ local function InfoBuildSocials(content)
             local v = 30 + 16 * self.Hover
             surface.SetDrawColor(v, v, v + 3, 235)
             surface.DrawRect(0, 0, w, h)
-            K.Box(0, 0, U(3), h, Color(255, 255, 255, 80 + 175 * self.Hover))
+            K.Box(0, 0, U(3), h, Color(255, 74, 43, 110 + 145 * self.Hover))
             if social.icon then
                 surface.SetMaterial(social.icon)
                 surface.SetDrawColor(255, 255, 255, 230)
@@ -1301,7 +1301,7 @@ local function InfoBuildSocials(content)
             local bx, by = w - bw - U(20), h / 2 - bh / 2
             surface.SetDrawColor(14, 14, 16, 245)
             K.Slanted(bx, by, bw, bh, U(6))
-            K.Outline(bx, by, bw - U(6), bh, Color(255, 255, 255, 120 + 100 * self.Hover))
+            K.Outline(bx, by, bw - U(6), bh, Color(255, Lerp(self.Hover, 255, 74), Lerp(self.Hover, 255, 43), 120 + 100 * self.Hover))
             K.Text("JOIN", "ZC_K_Btn", bx + bw / 2 - U(3), by + bh / 2, kc.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         end
     end
