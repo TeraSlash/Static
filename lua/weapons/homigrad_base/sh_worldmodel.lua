@@ -694,6 +694,7 @@ local addHolsterPos = Vector(0, 1, 0)
 function SWEP:WorldModel_Transform_Holstered()
 	local model, owner = self.worldModel, self:GetOwner()
 	if not IsValid(model) then model = self:CreateWorldModel() end
+	if hg.ApplyWeaponSkin then hg.ApplyWeaponSkin(self, model) end
 	
 	local ent = IsValid(owner.FakeRagdoll) and owner.FakeRagdoll or owner
 	

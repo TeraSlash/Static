@@ -4,6 +4,7 @@
 --     as {weapon_class = skin_id}
 --   * the server puts the skin on the weapon (NW string "StaticSkin") every time a player picks one up or is given one,
 --     so everybody sees it; a weapon with no skin of the new owner goes back to its normal look
+--   * a weapon keeps its skin once it was dropped (or passed to another player): whoever picks it up gets the skin it has
 --   * the client puts the skin material on the weapon's world model (hg.ApplyWeaponSkin, called from sh_worldmodel.lua)
 --
 -- To add a skin: put <name>.vtf / <name>.vmt (VertexLitGeneric) and <name>_ui.vmt (UnlitGeneric, for the menu card) in
@@ -24,7 +25,7 @@ hg.WeaponSkins = {
     order = {"deagle_red", "walther_tan", "walther_redline", "usp_stars", "knife_cyan", "medkit_steak", "m1911_grip", "m45_dark"},
     list = {
         ["deagle_red"] = {
-            name = "Red Deagle",
+            name = "CODE RED Deagle",
             weapon = "weapon_deagle",
             weaponName = "Desert Eagle",
             material = "static/skins/deagle_red",
@@ -78,19 +79,18 @@ hg.WeaponSkins = {
         },
         ["m1911_grip"] = {
             name = "Photo Grip M1911",
-            weapon = "weapon_m1911",
-            weaponName = "Colt M1911",
+            weapon = "weapon_m1911a1",
+            weaponName = "Colt M1911A1",
             material = "static/skins/m1911_grip",
             preview = "static/skins/m1911_grip_ui",
             -- the model's body materials (m1911_exploded, _2, _tan, _custom ...); slides, sights, mounts, hammer, trigger,
             -- grips of the other kits and the shells keep their own look
             match = {"m1911_exploded"},
-            desc = "Dark finish with a photo on the wooden grip for the Colt M1911.",
+            desc = "Dark finish with a photo on the wooden grip for the Colt M1911A1.",
         },
         ["m45_dark"] = {
-            name = "Blacked-out M45A1",
-            weapon = "weapon_m45a1",
-            alias = {"weapon_m45"}, -- other class names of the same gun
+            name = "Blackout Colt M45A1",
+            weapon = "weapon_m45",
             weaponName = "Colt M45A1",
             material = "static/skins/m45_dark",
             preview = "static/skins/m45_dark_ui",
@@ -98,7 +98,7 @@ hg.WeaponSkins = {
             desc = "Dark finish with black checkered grips for the Colt M45A1.",
         },
         ["medkit_steak"] = {
-            name = "Steak Dinner",
+            name = "Steak Dinner Medkit",
             weapon = "weapon_medkit_sh",
             weaponName = "Medkit",
             material = "static/skins/medkit_steak",
@@ -156,10 +156,24 @@ if SERVER then
 
     hook.Add("WeaponEquip", "static_weapon_skins", function(wep, ply)
         if not IsValid(wep) or not IsValid(ply) or not ply:IsPlayer() then return end
+
+        -- a weapon that was dropped (or has been with someone else) keeps the skin it has
+        if wep.StaticSkinGiven and (wep.StaticSkinLocked or wep.StaticSkinOwner ~= ply) then
+            wep.StaticSkinLocked = true
+            wep.StaticSkinOwner = ply
+            return
+        end
+
+        wep.StaticSkinGiven = true
+        wep.StaticSkinOwner = ply
         local want = SkinFor(ply, wep)
         if wep:GetNWString("StaticSkin", "") ~= want then
             wep:SetNWString("StaticSkin", want)
         end
+    end)
+
+    hook.Add("PlayerDroppedWeapon", "static_weapon_skins", function(ply, wep)
+        if IsValid(wep) and wep.StaticSkinGiven then wep.StaticSkinLocked = true end
     end)
 
     -- the menu tells the server when the choice changed, so weapons already in hand get it too
@@ -173,7 +187,7 @@ if SERVER then
             if not IsValid(ply) then return end
             for _, wep in ipairs(ply:GetWeapons()) do
                 local want = SkinFor(ply, wep)
-                if wep:GetNWString("StaticSkin", "") ~= want then
+                if not wep.StaticSkinLocked and wep:GetNWString("StaticSkin", "") ~= want then
                     wep:SetNWString("StaticSkin", want)
                 end
             end
@@ -309,4 +323,12 @@ concommand.Add("hg_skin_debug", function()
     for i, name in ipairs(model:GetMaterials()) do
         print(i - 1, name, model:GetSubMaterial(i - 1))
     end
+    -- apply once more by hand: if the slots are set now, something resets them between two frames
+    hg.ApplyWeaponSkin(wep, model)
+    local set = {}
+    for i = 1, #model:GetMaterials() do
+        local sub = model:GetSubMaterial(i - 1)
+        if sub ~= "" then set[#set + 1] = (i - 1) .. "=" .. sub end
+    end
+    print("after applying by hand:", #set > 0 and table.concat(set, "  ") or "(no slot set)")
 end)
