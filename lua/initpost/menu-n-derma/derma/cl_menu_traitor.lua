@@ -135,6 +135,7 @@ end
 
 CreateClientConVar("hmcd_traitor_loadout", "", true, true, "Saved traitor loadout")
 CreateClientConVar("hmcd_hero_loadout", "", true, true, "Saved hero loadout")
+CreateClientConVar("hmcd_weapon_skins", "", true, true, "Saved weapon skins")
 
 local RoleConfigs = {
     traitor = {
@@ -574,6 +575,54 @@ for roleId in pairs(RoleConfigs) do
     SaveLoadout(roleId)
 end
 
+-- ---------------------------------------------------------------------------
+-- Weapon skins (the SKINS tab). Free cosmetics, the same for every role: {weapon_class = skin_id}.
+-- The list of skins is hg.WeaponSkins (sh_weaponskins.lua); the server puts the chosen skin on every weapon of that
+-- class the player picks up.
+-- ---------------------------------------------------------------------------
+local SKIN_FILE = "zcity_weapon_skins.txt"
+
+local function SkinRegistry()
+    return hg.WeaponSkins or {order = {}, list = {}}
+end
+
+local function ReadSavedSkins()
+    local data = file.Read(SKIN_FILE, "DATA")
+    if not data or data == "" then
+        local cv = GetConVar("hmcd_weapon_skins")
+        data = cv and cv:GetString() or ""
+    end
+    if data ~= "" then
+        local ok, parsed = pcall(util.JSONToTable, data)
+        if ok and istable(parsed) then return parsed end
+    end
+    return {}
+end
+
+local SkinState = ReadSavedSkins()
+
+local function SaveSkins()
+    local list = SkinRegistry().list
+    -- only skins that exist, and only on the weapon they are made for
+    for weaponClass, id in pairs(SkinState) do
+        local def = list[id]
+        if not def or def.weapon ~= weaponClass then SkinState[weaponClass] = nil end
+    end
+
+    local dataStr = util.TableToJSON(SkinState)
+    if not isstring(dataStr) or dataStr == "" or next(SkinState) == nil then dataStr = "" end
+
+    file.Write(SKIN_FILE, dataStr)
+    local cv = GetConVar("hmcd_weapon_skins")
+    if cv then cv:SetString(dataStr) end
+
+    -- weapons already in hand get the new look too
+    if net and hg.WeaponSkins then
+        net.Start("hg_weapon_skins_apply")
+        net.SendToServer()
+    end
+end
+
 -- ===========================================================================
 -- Loadout screen (docked page of the main menu)
 -- Same layout for every role: role tabs on top, category tabs, item cards, attachments, item info,
@@ -610,7 +659,7 @@ local ROLE_TABS = {
 local CATEGORY_ORDER = {"skillset", "primary", "sidearm", "melee", "thrown", "medical", "poison", "armor", "utility"}
 local CATEGORY_NAME = {
     skillset = "SKILLSET", primary = "PRIMARY", sidearm = "SIDEARM", melee = "MELEE", thrown = "THROWN",
-    medical = "MEDICAL", poison = "POISON", armor = "ARMOR", utility = "UTILITY",
+    medical = "MEDICAL", poison = "POISON", armor = "ARMOR", utility = "UTILITY", skins = "SKINS",
 }
 
 local ITEM_CATEGORY = {
@@ -667,6 +716,14 @@ local function GetCategories(config)
         end
     end
 
+    local skinIds = {}
+    for _, id in ipairs(SkinRegistry().order or {}) do
+        if SkinRegistry().list[id] then table.insert(skinIds, id) end
+    end
+    if #skinIds > 0 then
+        table.insert(list, {key = "skins", ids = skinIds, isSkin = true})
+    end
+
     config.categories = list
     return list
 end
@@ -721,6 +778,20 @@ local function GetSkillIcon(id)
         mat = Material("static/skillsets/" .. id .. ".png", "smooth")
     end
     skillIcons[id] = mat or false
+    return mat
+end
+
+-- skin art: the skin texture itself (an unlit material made for the menu)
+local skinArt = {}
+
+local function GetSkinArt(id)
+    local cached = skinArt[id]
+    if cached ~= nil then return cached or nil end
+
+    local def = SkinRegistry().list[id]
+    local mat = def and def.preview and Material(def.preview, "smooth") or nil
+    if mat and mat:IsError() then mat = nil end
+    skinArt[id] = mat or false
     return mat
 end
 
@@ -964,6 +1035,25 @@ function hg.DrawLoadoutMenu(parentPanel)
         Commit()
     end
 
+    local function IsSkinOn(id)
+        local def = SkinRegistry().list[id]
+        return def ~= nil and SkinState[def.weapon] == id
+    end
+
+    local function PickSkin(id)
+        local def = SkinRegistry().list[id]
+        if not def then return end
+
+        -- clicking the worn skin takes it off again
+        if SkinState[def.weapon] == id then
+            SkinState[def.weapon] = nil
+        else
+            SkinState[def.weapon] = id
+        end
+        SaveSkins()
+        surface.PlaySound(SOUND_MENU_SELECT)
+    end
+
     local function ApplyLoadout(newLoadout, name)
         state.loadout = SanitizeLoadout(config, table.Copy(newLoadout or {}))
         SaveLoadout(roleId)
@@ -974,7 +1064,9 @@ function hg.DrawLoadoutMenu(parentPanel)
 
     local function CategoryHasSelected(cat)
         for _, id in ipairs(cat.ids) do
-            if cat.isSkill then
+            if cat.isSkin then
+                if IsSkinOn(id) then return true end
+            elseif cat.isSkill then
                 if state.loadout.skillset == id and id ~= "none" then return true end
             elseif IsSelected(id) then
                 return true
@@ -1291,6 +1383,13 @@ function hg.DrawLoadoutMenu(parentPanel)
             end
         end
 
+        for _, id in ipairs(SkinRegistry().order or {}) do
+            local def = SkinRegistry().list[id]
+            if def and SkinState[def.weapon] == id then
+                rows[#rows + 1] = {"SKIN", def.name, "FREE"}
+            end
+        end
+
         if #rows == 0 then
             K.Text("NOTHING EQUIPPED YET", "ZC_K_Kicker", w / 2, U(70), c.dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
             return
@@ -1334,7 +1433,7 @@ function hg.DrawLoadoutMenu(parentPanel)
         end
 
         K.Text(focus.name, "ZC_K_Text", 0, U(32), c.text)
-        K.Text(focus.cost .. " PTS", "ZC_K_Btn", w, U(44), c.accent, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        K.Text(focus.isSkin and "FREE" or (focus.cost .. " PTS"), "ZC_K_Btn", w, U(44), c.accent, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
         local lines = K.Wrap(focus.desc, "ZC_LO_Body", w, 3)
         for i, line in ipairs(lines) do
             K.Text(line, "ZC_LO_Body", 0, U(64) + (i - 1) * U(20), c.dim)
@@ -1414,8 +1513,16 @@ function hg.DrawLoadoutMenu(parentPanel)
     -- -----------------------------------------------------------------------
     -- Pieces that are rebuilt
     -- -----------------------------------------------------------------------
-    SetFocus = function(id, isSkill)
-        if focus and focus.id == id and focus.isSkill == isSkill then return end
+    SetFocus = function(id, isSkill, isSkin)
+        if focus and focus.id == id and focus.isSkill == isSkill and focus.isSkin == isSkin then return end
+
+        if isSkin then
+            local def = SkinRegistry().list[id]
+            if not def then return end
+            focus = {id = id, isSkin = true, name = def.name, cost = 0, desc = def.desc or ""}
+            RebuildAttach()
+            return
+        end
 
         local source = isSkill and config.skillsets[id] or (config.items[id] or config.addons[id])
         if not source then return end
@@ -1444,6 +1551,10 @@ function hg.DrawLoadoutMenu(parentPanel)
         end
         if focus.isSkill then
             attach.Hint = "SKILLSETS HAVE NO ATTACHMENTS."
+            return
+        end
+        if focus.isSkin then
+            attach.Hint = "SKINS ARE FREE. CLICK THE WORN SKIN TO TAKE IT OFF."
             return
         end
 
@@ -1508,7 +1619,13 @@ function hg.DrawLoadoutMenu(parentPanel)
 
         for _, id in ipairs(cat.ids) do
             local isSkill = cat.isSkill
-            local itemInfo = isSkill and config.skillsets[id] or config.items[id]
+            local isSkin = cat.isSkin
+            local itemInfo
+            if isSkin then
+                itemInfo = SkinRegistry().list[id]
+            else
+                itemInfo = isSkill and config.skillsets[id] or config.items[id]
+            end
 
             local card = vgui.Create("DButton", grid)
             card:SetText("")
@@ -1519,7 +1636,9 @@ function hg.DrawLoadoutMenu(parentPanel)
             end
             card.Paint = function(self, w, h)
                 local selected, blocked, tooCostly
-                if isSkill then
+                if isSkin then
+                    selected = IsSkinOn(id)
+                elseif isSkill then
                     selected = state.loadout.skillset == id
                     local old = config.skillsets[state.loadout.skillset]
                     tooCostly = not selected and (Points() + itemInfo.cost - (old and old.cost or 0) > config.maxPoints)
@@ -1537,7 +1656,14 @@ function hg.DrawLoadoutMenu(parentPanel)
                 surface.DrawRect(0, 0, w, h - infoH)
 
                 local artA = dim and 70 or 255
-                local mat = isSkill and GetSkillIcon(id) or ((not isSkill) and GetItemIcon(config, id))
+                local mat
+                if isSkin then
+                    mat = GetSkinArt(id)
+                elseif isSkill then
+                    mat = GetSkillIcon(id)
+                else
+                    mat = GetItemIcon(config, id)
+                end
                 if mat then
                     DrawFitted(mat, U(14), U(10), w - U(28), h - infoH - U(20), artA)
                 else
@@ -1547,7 +1673,9 @@ function hg.DrawLoadoutMenu(parentPanel)
 
                 K.Text(K.Fit(itemInfo.name, "ZC_LO_Name", w - U(84)), "ZC_LO_Name", U(12), h - infoH + U(18), dim and c.dim or c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
                 local sub
-                if isSkill then
+                if isSkin then
+                    sub = string.upper(itemInfo.weaponName or "SKIN")
+                elseif isSkill then
                     sub = id == "none" and "NO SPECIALTY" or "SKILLSET"
                 else
                     sub = string.upper(CATEGORY_NAME[GetItemCategory(id)] or "")
@@ -1555,10 +1683,14 @@ function hg.DrawLoadoutMenu(parentPanel)
                 K.Text(sub, "ZC_LO_Tiny", U(12), h - U(14), c.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
                 local ptsCol = selected and c.accent or (dim and c.dim or c.text)
-                K.Text("PTS", "ZC_LO_Tiny", w - U(12), h - U(15), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-                surface.SetFont("ZC_LO_Tiny")
-                local ptsW = surface.GetTextSize("PTS")
-                K.Text(tostring(itemInfo.cost), "ZC_LO_Pts", w - U(12) - ptsW - U(5), h - U(16), ptsCol, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                if isSkin then
+                    K.Text("FREE", "ZC_LO_Tiny", w - U(12), h - U(15), ptsCol, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                else
+                    K.Text("PTS", "ZC_LO_Tiny", w - U(12), h - U(15), c.dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                    surface.SetFont("ZC_LO_Tiny")
+                    local ptsW = surface.GetTextSize("PTS")
+                    K.Text(tostring(itemInfo.cost), "ZC_LO_Pts", w - U(12) - ptsW - U(5), h - U(16), ptsCol, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                end
 
                 if blocked then
                     surface.SetDrawColor(11, 11, 12, 110)
@@ -1568,7 +1700,7 @@ function hg.DrawLoadoutMenu(parentPanel)
 
                 if selected then
                     K.Outline(0, 0, w, h, c.accent, 2)
-                    local tag = isSkill and "ACTIVE" or "EQUIPPED"
+                    local tag = (isSkill and not isSkin) and "ACTIVE" or "EQUIPPED"
                     surface.SetFont("ZC_LO_Tiny")
                     local tw = surface.GetTextSize(tag)
                     surface.SetDrawColor(255, 74, 43, 255)
@@ -1580,11 +1712,13 @@ function hg.DrawLoadoutMenu(parentPanel)
                 return true
             end
             card.OnCursorEntered = function()
-                SetFocus(id, isSkill)
+                SetFocus(id, isSkill, isSkin)
             end
             card.DoClick = function()
-                SetFocus(id, isSkill)
-                if isSkill then
+                SetFocus(id, isSkill, isSkin)
+                if isSkin then
+                    PickSkin(id)
+                elseif isSkill then
                     PickSkillset(id)
                 else
                     ToggleItem(id)

@@ -562,6 +562,7 @@ end)
 function SWEP:WorldModel_Transform(bNoApply, bNoAdditional, model)
 	local model, owner = model or self.worldModel, self:GetOwner()
 	if not IsValid(model) then self.worldModel = self:CreateWorldModel() model = self.worldModel end
+	if hg.ApplyWeaponSkin then hg.ApplyWeaponSkin(self, model) end
 	if self.UseWorldModelOnDrop then
 		local wanted = IsValid(owner) and self.WorldModelFake or self.WorldModel
 		if model:GetModel() ~= wanted then
