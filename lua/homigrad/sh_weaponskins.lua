@@ -218,15 +218,31 @@ function hg.ApplyWeaponSkin(wep, model)
     end
 
     local key = def and (id .. "|" .. modelName) or ""
-    if model.StaticSkinApplied == key then return end
+
+    if model.StaticSkinRetry and CurTime() < model.StaticSkinRetry then return end
+
+    local same = model.StaticSkinApplied == key
+    if same then
+        -- nothing to do, unless the weapon reset its materials since (some set their own again)
+        local check = model.StaticSkinCheck
+        if not check then return end
+        local intact = true
+        for i = 1, #check do
+            if string.lower(model:GetSubMaterial(check[i][1])) ~= check[i][2] then intact = false break end
+        end
+        if intact then return end
+    end
     model.StaticSkinApplied = key
 
-    -- take the previous skin off (only the slots it used), then let the weapon set its own materials again
-    if model.StaticSkinSlots then
-        for _, i in ipairs(model.StaticSkinSlots) do model:SetSubMaterial(i, "") end
-        model.StaticSkinSlots = nil
-        if wep.ModelCreated then wep:ModelCreated(model) end
+    if not same then
+        -- take the previous skin off (only the slots it used), then let the weapon set its own materials again
+        if model.StaticSkinSlots then
+            for _, i in ipairs(model.StaticSkinSlots) do model:SetSubMaterial(i, "") end
+            model.StaticSkinSlots = nil
+            if wep.ModelCreated then wep:ModelCreated(model) end
+        end
     end
+    model.StaticSkinCheck = nil
     if not def then return end
 
     local assign = {} -- {sub-material number, material}
@@ -262,12 +278,21 @@ function hg.ApplyWeaponSkin(wep, model)
         for _, i in ipairs(picked) do assign[#assign + 1] = {i, def.material} end
     end
 
-    local used = {}
+    if #assign == 0 then
+        -- the model's materials are not there yet: try again in a moment
+        model.StaticSkinApplied = nil
+        model.StaticSkinRetry = CurTime() + 0.5
+        return
+    end
+
+    local used, check = {}, {}
     for _, a in ipairs(assign) do
         model:SetSubMaterial(a[1], a[2])
         used[#used + 1] = a[1]
+        check[#check + 1] = {a[1], string.lower(a[2])}
     end
     model.StaticSkinSlots = used
+    model.StaticSkinCheck = check
 end
 
 concommand.Add("hg_skin_debug", function()

@@ -571,6 +571,7 @@ if CLIENT then
             self.worldModel2:SetPos(pos)
             self.worldModel2:SetAngles(ang)
             self.worldModel2:SetupBones()
+            if hg.ApplyWeaponSkin then hg.ApplyWeaponSkin(self, self.worldModel2) end
             self.worldModel2:DrawModel()
         end
 		
