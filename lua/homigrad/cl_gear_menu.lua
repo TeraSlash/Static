@@ -1,12 +1,14 @@
--- "Gear": ONE radial menu entry that holds the old "Drop Equipment" and "Drop Ammo" menus as two sections of one
--- window, plus a carried-weight bar along the bottom.
---   * left section  EQUIPMENT: worn armor / flashlight / sling / brass knuckles - LMB drops the piece
---   * right section AMMO:      LMB drops "count" rounds of the type, RMB drops all of it (the Count slider sets "count")
---   * bottom        WEIGHT:    the same weight the movement code uses (hg.CalculateWeight: weapons + ammo + armor mass);
---                              speed follows 1 / (weight / 140 + 1). 140 is only a recommended maximum - there is no hard cap,
---                              you just keep getting slower.
--- Console command: hg_gearmenu (opens / closes it). The old "Drop Equipment" / "Drop Ammo" radial entries are replaced
--- by "Gear" (they come back by themselves if this file is not loaded; hg_get_equipment and hg_ammomenu still work).
+-- Inventory window (replaces the radial "Gear" entry, and the radial "Attachments Menu" entry):
+--   * sections down the left side: EQUIPMENT, AMMO, ATTACHMENTS (each one is its own list)
+--   * carried weight in the title bar (the same weight the movement code uses: hg.CalculateWeight = weapons + ammo + armor
+--     mass; speed follows 1 / (weight / 140 + 1). 140 is only a recommended maximum - there is no hard cap, you just
+--     keep getting slower)
+--   * every list can be searched and sorted by item / category
+--   EQUIPMENT    worn armor / flashlight / sling / brass knuckles: LMB drops the piece
+--   AMMO         LMB drops "count" rounds of the type, RMB drops all of it (the Count slider sets "count")
+--   ATTACHMENTS  carried attachments: LMB puts one on the weapon in your hands, RMB takes it off, DROP throws it away
+-- Console commands: hg_inventory / hg_gearmenu (open / close), hg_get_attachments (opens it on ATTACHMENTS).
+-- The radial menu gets ONE entry, "Inventory", in place of "Gear" / "Drop Equipment" / "Drop Ammo" / "Attachments Menu".
 --
 -- The server limits drops (2 per second, repeated spam is a ban), so every drop starts a short cooldown here.
 
@@ -21,120 +23,51 @@ local HEAVY = 70
 local DROP_COOLDOWN = 0.7
 
 -- ---------------------------------------------------------------------------------------------
--- look (the radial menu's own: translucent dark panels with a white wash, white outlines with cut corners, a thin
--- accent line inside the edge, small numbers, Lora, the crosshair as the mouse)
+-- look (the Static palette: warm black, ink, paper, signal red)
 -- ---------------------------------------------------------------------------------------------
 local function S(n)
     return math.floor(n * ScrH() / 1080 + 0.5)
 end
 
 local function CreateFonts()
-    local function make(name, size, weight, font)
-        surface.CreateFont(name, { font = font or "Lora", size = S(size), weight = weight, antialias = true, extended = true })
+    local function make(name, size, weight)
+        surface.CreateFont(name, { font = "Arial", size = S(size), weight = weight, antialias = true, extended = true })
     end
-    -- (Lora is the radial menu's font)
-    make("ZC_Gear_Title", 44, 700)
-    make("ZC_Gear_Sect", 22, 700)
-    make("ZC_Gear_Name", 22, 600)
-    make("ZC_Gear_Small", 14, 600)
-    make("ZC_Gear_Label", 15, 600)
-    make("ZC_Gear_Num", 18, 700)
-    make("ZC_Gear_Big", 30, 700)
-    make("ZC_Gear_Status", 26, 700)
+    make("ZC_Inv_Title", 24, 700)
+    make("ZC_Inv_Name", 18, 600)
+    make("ZC_Inv_Cat", 15, 600)
+    make("ZC_Inv_Small", 13, 700)
+    make("ZC_Inv_Num", 20, 700)
+    make("ZC_Inv_Big", 26, 700)
 end
 CreateFonts()
-hook.Add("OnScreenSizeChanged", "Static_GearFonts", CreateFonts)
+hook.Add("OnScreenSizeChanged", "Static_InvFonts", CreateFonts)
 
-local col_text = Color(245, 245, 245)
-local col_dim = Color(175, 175, 180)
-local col_faint = Color(255, 255, 255, 40)
-local col_line = Color(255, 255, 255, 190)
-local col_line_hi = Color(255, 255, 255, 255)
+local col_black = Color(11, 11, 12)
+local col_ink = Color(26, 26, 28)
+local col_text = Color(237, 237, 237)
+local col_dim = Color(154, 152, 148)
+local col_sig = Color(255, 74, 43)
 
-local function Chamfer(x, y, w, h, c)
-    return {
-        { x = x + c, y = y }, { x = x + w - c, y = y }, { x = x + w, y = y + c }, { x = x + w, y = y + h - c },
-        { x = x + w - c, y = y + h }, { x = x + c, y = y + h }, { x = x, y = y + h - c }, { x = x, y = y + c },
-    }
+local function Text(str, font, x, y, color, ax, ay)
+    draw.SimpleText(str, font, x, y, color, ax or TEXT_ALIGN_LEFT, ay or TEXT_ALIGN_TOP)
+end
+
+local function Outline(x, y, w, h, col, t)
+    t = t or 1
+    surface.SetDrawColor(col)
+    surface.DrawRect(x, y, w, t)
+    surface.DrawRect(x, y + h - t, w, t)
+    surface.DrawRect(x, y, t, h)
+    surface.DrawRect(x + w - t, y, t, h)
 end
 
 local function Poly(pts)
+    draw.NoTexture()
     surface.DrawPoly(pts)
     local rev = {}
     for i = #pts, 1, -1 do rev[#rev + 1] = pts[i] end
     surface.DrawPoly(rev) -- (both windings: a convex poly only shows with the right one)
-end
-
--- a line of a given thickness (a quad, like the radial menu's lines)
-local function ThickLine(x1, y1, x2, y2, th)
-    local dx, dy = x2 - x1, y2 - y1
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len < 0.01 then return end
-    local nx, ny = -dy / len * th * 0.5, dx / len * th * 0.5
-    Poly({ { x = x1 + nx, y = y1 + ny }, { x = x2 + nx, y = y2 + ny }, { x = x2 - nx, y = y2 - ny }, { x = x1 - nx, y = y1 - ny } })
-end
-
--- one panel, drawn like a segment of the radial menu: a dark base, a white wash that grows with `sel` (0..1, hover),
--- a white outline with cut corners and (unless `plain`) a thin accent line just inside the top edge
--- The outline and fill of a panel only depend on its size (and the outline thickness), so the polygons are built once
--- and reused every frame instead of being rebuilt for every panel on every frame.
-local panelCache, panelCacheCount = {}, 0
-
-local function Reversed(pts)
-    local rev = {}
-    for i = #pts, 1, -1 do rev[#rev + 1] = pts[i] end
-    return rev
-end
-
-local function PanelShape(x, y, w, h, c, th, i)
-    local key = x .. ":" .. y .. ":" .. w .. ":" .. h .. ":" .. c .. ":" .. th
-    local shape = panelCache[key]
-    if shape then return shape end
-
-    if panelCacheCount > 400 then panelCache, panelCacheCount = {}, 0 end
-    local fill = Chamfer(x + i, y + i, w - i * 2, h - i * 2, c)
-    shape = {fill = fill, fillRev = Reversed(fill), lines = {}}
-    for n = 1, #fill do
-        local a, b = fill[n], fill[n % #fill + 1]
-        local dx, dy = b.x - a.x, b.y - a.y
-        local len = math.sqrt(dx * dx + dy * dy)
-        if len >= 0.01 then
-            local nx, ny = -dy / len * th * 0.5, dx / len * th * 0.5
-            local quad = { { x = a.x + nx, y = a.y + ny }, { x = b.x + nx, y = b.y + ny }, { x = b.x - nx, y = b.y - ny }, { x = a.x - nx, y = a.y - ny } }
-            shape.lines[#shape.lines + 1] = quad
-            shape.lines[#shape.lines + 1] = Reversed(quad)
-        end
-    end
-    panelCache[key] = shape
-    panelCacheCount = panelCacheCount + 1
-    return shape
-end
-
-local function DrawPanel(x, y, w, h, c, sel, plain, fade)
-    sel = sel or 0
-    fade = fade or 1 -- (multiplies every alpha: lets a panel fade in softly)
-    local th = math.max(1.5, Lerp(sel, 2.2, 3.6) * ScrH() / 1080)
-    th = math.floor(th * 8 + 0.5) / 8 -- (steps of 1/8 px: the shapes can be reused while a hover fades)
-    local i = math.ceil(th / 2) + 1 -- (the outline is drawn this far inside, so nothing on the very edge gets clipped)
-
-    draw.NoTexture()
-    local shape = PanelShape(x, y, w, h, c, th, i)
-    surface.SetDrawColor(0, 0, 0, 170 * fade)
-    surface.DrawPoly(shape.fill)
-    surface.DrawPoly(shape.fillRev)
-    surface.SetDrawColor(255, 255, 255, Lerp(sel, 12, 52) * fade)
-    surface.DrawPoly(shape.fill)
-    surface.DrawPoly(shape.fillRev)
-
-    surface.SetDrawColor(255, 255, 255, Lerp(sel, 190, 255) * fade)
-    local lines = shape.lines
-    for n = 1, #lines do surface.DrawPoly(lines[n]) end
-
-    if not plain then
-        surface.SetDrawColor(255, 255, 255, Lerp(sel, 90, 230) * fade)
-        local inset = S(40)
-        ThickLine(x + inset, y + S(12), x + w - inset, y + S(12), math.max(1, 1.8 * ScrH() / 1080))
-    end
 end
 
 -- (results are remembered: a cut-down name used to be measured letter by letter on every frame)
@@ -161,47 +94,25 @@ local function FitText(text, font, maxW)
     byWidth.n = byWidth.n + 1
     return shown
 end
-
--- sizes / fonts change with the screen size: forget what was measured and built
-hook.Add("OnScreenSizeChanged", "Static_GearCaches", function()
-    fitCache = {}
-    panelCache, panelCacheCount = {}, 0
-end)
-
-local function Text(str, font, x, y, color, ax, ay)
-    draw.SimpleText(str, font, x, y, color, ax or TEXT_ALIGN_LEFT, ay or TEXT_ALIGN_TOP)
-end
-
--- the radial menu's crosshair: a small cross around a diamond, drawn where the mouse is
-local function DrawCrosshair(mx, my, alpha)
-    surface.SetDrawColor(255, 255, 255, 235 * alpha)
-    local near, far, t = S(7), S(20), math.max(2, S(2))
-    surface.DrawRect(mx + near, my - t / 2, far - near, t)
-    surface.DrawRect(mx - far, my - t / 2, far - near, t)
-    surface.DrawRect(mx - t / 2, my + near, t, far - near)
-    surface.DrawRect(mx - t / 2, my - far, t, far - near)
-    draw.NoTexture()
-    local r = S(4)
-    local dia = { { x = mx, y = my - r }, { x = mx + r, y = my }, { x = mx, y = my + r }, { x = mx - r, y = my } }
-    surface.DrawPoly(dia)
-    surface.DrawPoly({ dia[4], dia[3], dia[2], dia[1] })
-end
-
--- every panel of the menu gets the invisible mouse (the crosshair is the mouse here)
-local function BlankCursor(panel)
-    if not IsValid(panel) then return end
-    panel:SetCursor("blank")
-    for _, child in ipairs(panel:GetChildren()) do BlankCursor(child) end
-end
+hook.Add("OnScreenSizeChanged", "Static_InvCaches", function() fitCache = {} end)
 
 local iconCache = {}
 local function IconMaterial(path)
-    if not path then return nil end
+    if not path or path == "" then return nil end
     if iconCache[path] == nil then
-        local mat = Material(path)
+        local mat = Material(path, "smooth mips")
         iconCache[path] = (mat and not mat:IsError()) and mat or false
     end
     return iconCache[path] or nil
+end
+
+local function DrawIcon(mat, x, y, size, alpha)
+    surface.SetDrawColor(255, 255, 255, alpha or 235)
+    surface.SetMaterial(mat)
+    local mw, mh = math.max(mat:Width(), 1), math.max(mat:Height(), 1)
+    local scale = math.min(size / mw, size / mh)
+    local w, h = mw * scale, mh * scale
+    surface.DrawTexturedRect(x + (size - w) / 2, y + (size - h) / 2, w, h)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -225,7 +136,7 @@ local function GetEquipment()
             out[#out + 1] = {
                 key = att,
                 name = (hg.armorNames and hg.armorNames[att]) or string.NiceName(att),
-                slot = string.upper(tostring(placement)),
+                category = string.upper(tostring(placement)),
                 protection = data and data.protection or 0,
                 mass = data and data.mass or 1,
                 icon = hg.armorIcons and hg.armorIcons[att],
@@ -234,31 +145,80 @@ local function GetEquipment()
         end
     end
 
-    table.sort(out, function(a, b) return a.slot < b.slot end)
-
     local weapons = (ply:GetNetVar("Inventory", {}) or {})["Weapons"] or {}
     for _, item in ipairs(INVENTORY_ITEMS) do
         if weapons[item.key] then
-            out[#out + 1] = { key = item.key, name = item.name, slot = string.upper(item.slot), mass = 1 }
+            out[#out + 1] = { key = item.key, name = item.name, category = string.upper(item.slot), mass = 1 }
         end
     end
 
     return out
 end
 
+local ammoIconCache = {}
+local function AmmoIcon(ammoName)
+    if ammoIconCache[ammoName] ~= nil then return ammoIconCache[ammoName] or nil end
+
+    local info = hg.ammotypeshuy and hg.ammotypeshuy[ammoName]
+    local ammoID = info and info.name
+    local path
+    if ammoID then
+        local stored = scripted_ents.GetStored("ent_ammo_" .. ammoID)
+        path = stored and stored.t and stored.t.IconOverride or hg.ammoents and hg.ammoents[ammoID] and hg.ammoents[ammoID].Icon
+    end
+    local mat = IconMaterial(path)
+    ammoIconCache[ammoName] = mat or false
+    return mat
+end
+
 local function GetAmmo()
     local out = {}
     for id, count in pairs(LocalPlayer():GetAmmo()) do
         if count > 0 then
+            local name = game.GetAmmoName(id) or ("Ammo " .. id)
             out[#out + 1] = {
                 id = id,
-                name = game.GetAmmoName(id) or ("Ammo " .. id),
+                name = name,
+                category = "AMMUNITION",
                 count = count,
-                weight = (game.GetAmmoForce(id) * count) / 1500,
+                mass = (game.GetAmmoForce(id) * count) / 1500,
+                iconMat = AmmoIcon(name),
             }
         end
     end
-    table.sort(out, function(a, b) return a.name < b.name end)
+    return out
+end
+
+local ATT_CATEGORY = {
+    sight = "SIGHT", barrel = "MUZZLE", underbarrel = "UNDERBARREL", magwell = "MAGWELL", mount = "MOUNT", grip = "GRIP",
+}
+
+local function AttachmentCategory(name)
+    for placement, list in pairs(hg.attachments or {}) do
+        if istable(list) and list[name] then
+            return ATT_CATEGORY[placement] or string.upper(tostring(placement))
+        end
+    end
+    return "ATTACHMENT"
+end
+
+local function GetAttachments()
+    local out = {}
+    if not hg.GetAttachmentsInv then return out end
+
+    for _, entry in ipairs(hg.GetAttachmentsInv() or {}) do
+        local key, onWeapon = entry[1], entry[2]
+        local label = hg.attachmentslaunguage and hg.attachmentslaunguage[key]
+        if isstring(key) and label then
+            out[#out + 1] = {
+                key = key,
+                name = label,
+                category = AttachmentCategory(key),
+                onWeapon = onWeapon and true or false,
+                icon = hg.attachmentsIcons and hg.attachmentsIcons[key],
+            }
+        end
+    end
     return out
 end
 
@@ -286,15 +246,23 @@ local function CalcWeight()
     return total, equipment, ammo, weapons, speed
 end
 
+local function StatusOf(total)
+    if total < NO_PENALTY then return "LIGHT" end
+    if total < HEAVY then return "LOADED" end
+    if total < RECOMMENDED_MAX then return "HEAVY" end
+    return "OVERLOADED"
+end
+
 local function Signature()
     local parts = {}
     for _, item in ipairs(GetEquipment()) do parts[#parts + 1] = item.key end
     for _, item in ipairs(GetAmmo()) do parts[#parts + 1] = item.id .. ":" .. item.count end
+    for _, item in ipairs(GetAttachments()) do parts[#parts + 1] = item.key .. (item.onWeapon and "+" or "-") end
     return table.concat(parts, ",")
 end
 
 -- ---------------------------------------------------------------------------------------------
--- the menu
+-- sections
 -- ---------------------------------------------------------------------------------------------
 local nextDrop = 0
 local function CanDrop()
@@ -303,212 +271,203 @@ local function CanDrop()
     return true
 end
 
+local function DrawSectionIcon(id, x, y, size, col)
+    surface.SetDrawColor(col)
+    if id == "equipment" then
+        -- a vest: two shoulder straps and a body
+        Poly({ {x = x + size * 0.18, y = y + size * 0.10}, {x = x + size * 0.38, y = y + size * 0.10}, {x = x + size * 0.50, y = y + size * 0.30},
+               {x = x + size * 0.62, y = y + size * 0.10}, {x = x + size * 0.82, y = y + size * 0.10}, {x = x + size * 0.90, y = y + size * 0.45},
+               {x = x + size * 0.82, y = y + size * 0.92}, {x = x + size * 0.18, y = y + size * 0.92}, {x = x + size * 0.10, y = y + size * 0.45} })
+        surface.SetDrawColor(col_black)
+        surface.DrawRect(x + size * 0.34, y + size * 0.52, size * 0.32, math.max(2, size * 0.07))
+    elseif id == "ammo" then
+        -- three cartridges
+        for i = 0, 2 do
+            local bx = x + size * (0.12 + i * 0.30)
+            surface.DrawRect(bx, y + size * 0.42, size * 0.22, size * 0.50)
+            Poly({ {x = bx, y = y + size * 0.42}, {x = bx + size * 0.11, y = y + size * 0.10}, {x = bx + size * 0.22, y = y + size * 0.42} })
+            surface.SetDrawColor(col_black)
+            surface.DrawRect(bx, y + size * 0.50, size * 0.22, math.max(1, size * 0.04))
+            surface.SetDrawColor(col)
+        end
+    else
+        -- attachments: a scope-like tube on a rail
+        surface.DrawRect(x + size * 0.08, y + size * 0.40, size * 0.84, size * 0.20)
+        surface.DrawRect(x + size * 0.22, y + size * 0.22, size * 0.14, size * 0.18)
+        surface.DrawRect(x + size * 0.64, y + size * 0.22, size * 0.14, size * 0.18)
+        surface.DrawRect(x + size * 0.18, y + size * 0.62, size * 0.64, size * 0.12)
+        surface.DrawRect(x + size * 0.30, y + size * 0.74, size * 0.10, size * 0.14)
+        surface.DrawRect(x + size * 0.60, y + size * 0.74, size * 0.10, size * 0.14)
+    end
+end
+
+local SECTIONS = {
+    {
+        id = "equipment", name = "EQUIPMENT", empty = "NOTHING EQUIPPED",
+        hint = { {"LMB", "drop"} },
+        get = GetEquipment,
+    },
+    {
+        id = "ammo", name = "AMMO", empty = "NO AMMO",
+        hint = { {"LMB", "drop count"}, {"RMB", "drop all"} },
+        get = GetAmmo,
+    },
+    {
+        id = "attachments", name = "ATTACHMENTS", empty = "NO ATTACHMENTS",
+        hint = { {"LMB", "put on weapon"}, {"RMB", "take off"} },
+        get = GetAttachments,
+    },
+}
+
+local function SectionById(id)
+    for i, sec in ipairs(SECTIONS) do
+        if sec.id == id then return sec, i end
+    end
+    return SECTIONS[1], 1
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- the window
+-- ---------------------------------------------------------------------------------------------
 local function StyleScroll(scroll)
     local sbar = scroll:GetVBar()
     sbar:SetHideButtons(true)
     sbar:SetWide(S(6))
-    function sbar:Paint(w, h) surface.SetDrawColor(255, 255, 255, 20) surface.DrawRect(w / 2 - 1, 0, 2, h) end
-    function sbar.btnGrip:Paint(w, h) surface.SetDrawColor(255, 255, 255, 170) surface.DrawRect(w / 2 - 1, 0, 2, h) end
+    function sbar:Paint(w, h) surface.SetDrawColor(255, 255, 255, 14) surface.DrawRect(0, 0, w, h) end
+    function sbar.btnGrip:Paint(w, h)
+        if self:IsHovered() then surface.SetDrawColor(255, 74, 43, 230) else surface.SetDrawColor(237, 237, 237, 110) end
+        surface.DrawRect(0, 0, w, h)
+    end
 end
 
-local function AddEquipmentRow(scroll, index, item)
+local function AddRow(menu, scroll, sec, item)
     local row = vgui.Create("DButton")
     row:SetText("")
     row:Dock(TOP)
-    row:DockMargin(0, 0, S(6), S(8))
-    row:SetTall(S(70))
+    row:DockMargin(0, 0, S(8), S(2))
+    row:SetTall(S(46))
     scroll:AddItem(row)
+
+    local iconMat = item.iconMat or IconMaterial(item.icon)
 
     function row:Paint(w, h)
         local hov = self:IsHovered()
-        self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, hov and 1 or 0)
-        if self.sel > 0.02 then
-            DrawPanel(0, 0, w, h, S(10), 0.15, true, self.sel * 0.75)
+        self.sel = Lerp(math.min(FrameTime() * 14, 1), self.sel or 0, hov and 1 or 0)
+
+        surface.SetDrawColor(26, 26, 28, 235 * (0.55 + 0.45 * self.sel))
+        surface.DrawRect(0, 0, w, h)
+        if item.onWeapon then
+            surface.SetDrawColor(255, 74, 43, 255)
+            surface.DrawRect(0, 0, S(3), h)
+        elseif self.sel > 0.02 then
+            surface.SetDrawColor(255, 74, 43, 255 * self.sel)
+            surface.DrawRect(0, 0, S(3), h)
+        end
+
+        local iconSize = h - S(10)
+        local iconX = S(12)
+        if iconMat then
+            DrawIcon(iconMat, iconX, (h - iconSize) / 2, iconSize)
         else
-            surface.SetDrawColor(255, 255, 255, 36)
-            surface.DrawRect(S(8), h - 1, w - S(16), 1)
-        end
-        if hov then
-            draw.NoTexture()
-            surface.SetDrawColor(255, 255, 255, 255)
-            local m = h / 2
-            local tri = { { x = 0, y = m - S(6) }, { x = S(9), y = m }, { x = 0, y = m + S(6) } }
-            surface.DrawPoly(tri)
-            surface.DrawPoly({ tri[3], tri[2], tri[1] })
+            surface.SetDrawColor(255, 255, 255, 22)
+            surface.DrawRect(iconX, (h - iconSize) / 2, iconSize, iconSize)
+            Text(string.upper(string.sub(item.name, 1, 1)), "ZC_Inv_Name", iconX + iconSize / 2, h / 2, col_dim, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         end
 
-        Text(string.format("%02d", index), "ZC_Gear_Small", S(24), h / 2, Color(255, 255, 255, Lerp(self.sel, 110, 240)), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        local nameX = iconX + iconSize + S(14)
+        local catX = w * 0.60
+        Text(FitText(item.name, "ZC_Inv_Name", catX - nameX - S(10)), "ZC_Inv_Name", nameX, h / 2, col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Text(item.category, "ZC_Inv_Cat", catX, h / 2, item.onWeapon and col_sig or col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
-        -- (the item's own icon when it has one - nothing drawn up for the ones that do not)
-        local iconSize = h - S(22)
-        local iconX = S(62)
-        local textX = S(64)
-        local mat = IconMaterial(item.icon)
-        if mat then
-            surface.SetDrawColor(255, 255, 255, 235)
-            surface.SetMaterial(mat)
-            surface.DrawTexturedRect(iconX, (h - iconSize) / 2, iconSize, iconSize)
-            textX = iconX + iconSize + S(14)
-        end
-        local rightW = S(210)
-        Text(FitText(item.name, "ZC_Gear_Name", w - textX - rightW), "ZC_Gear_Name", textX, h / 2 - S(2), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
-        surface.SetDrawColor(255, 255, 255, hov and 255 or 110)
-        surface.DrawRect(textX, h / 2 + S(3), S(46), 2)
-        Text(item.slot, "ZC_Gear_Small", textX, h / 2 + S(9), col_dim)
-
-        -- weight and (armor) protection, right side
-        Text(string.format("%.1f", item.mass or 0), "ZC_Gear_Num", w - S(16), h / 2, col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-        if item.armor then
-            Text(string.format("%.1f", item.protection or 0), "ZC_Gear_Num", w - S(74), h / 2, col_text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-            local lit = math.Clamp(math.Round((item.protection or 0) / 13.2 * 10), 0, 10)
-            for t = 0, 9 do
-                surface.SetDrawColor(255, 255, 255, t < lit and 240 or 45)
-                surface.DrawRect(w - S(190) + t * S(6), h / 2 - S(8), S(3), S(16))
+        if sec.id == "ammo" then
+            Text(tostring(item.count), "ZC_Inv_Num", w - S(78), h / 2, col_text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            Text(string.format("%.1f", item.mass), "ZC_Inv_Cat", w - S(14), h / 2, col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        elseif sec.id == "equipment" then
+            if item.armor then
+                Text(string.format("%.1f", item.protection or 0), "ZC_Inv_Num", w - S(78), h / 2, col_text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            end
+            Text(string.format("%.1f", item.mass or 0), "ZC_Inv_Cat", w - S(14), h / 2, col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        else
+            if item.onWeapon then
+                Text("ON WEAPON", "ZC_Inv_Small", w - S(88), h / 2, col_sig, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
             end
         end
+
+        if hov then Outline(0, 0, w, h, Color(255, 255, 255, 40)) end
     end
 
-    function row:DoClick()
-        if not CanDrop() then return end
-        RunConsoleCommand("hg_drop_equipment", item.key)
+    if sec.id == "equipment" then
+        function row:DoClick()
+            if not CanDrop() then return end
+            RunConsoleCommand("hg_drop_equipment", item.key)
+        end
+    elseif sec.id == "ammo" then
+        function row:DoClick()
+            if not CanDrop() then return end
+            net.Start("drop_ammo")
+                net.WriteFloat(item.id)
+                net.WriteFloat(math.min(menu.dropCount, item.count))
+            net.SendToServer()
+        end
+        function row:DoRightClick()
+            if not CanDrop() then return end
+            net.Start("drop_ammo")
+                net.WriteFloat(item.id)
+                net.WriteFloat(item.count)
+            net.SendToServer()
+        end
+    else
+        function row:DoClick()
+            if item.onWeapon then return end
+            RunConsoleCommand("ZB_AttachAdd", item.key)
+        end
+        function row:DoRightClick()
+            if not item.onWeapon then return end
+            RunConsoleCommand("ZB_AttachRemove", item.key)
+        end
+
+        local drop = vgui.Create("DButton", row)
+        drop:SetText("")
+        drop:SetSize(S(64), S(30))
+        drop:SetCursor("hand")
+        function row:PerformLayout(w, h)
+            drop:SetPos(w - drop:GetWide() - S(10), (h - drop:GetTall()) / 2)
+        end
+        function drop:Paint(w, h)
+            local hov = self:IsHovered()
+            surface.SetDrawColor(hov and 255 or 40, hov and 74 or 26, hov and 43 or 26, hov and 255 or 235)
+            surface.DrawRect(0, 0, w, h)
+            Outline(0, 0, w, h, Color(255, 255, 255, hov and 0 or 50))
+            Text("DROP", "ZC_Inv_Small", w / 2, h / 2, hov and col_black or col_text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        end
+        function drop:DoClick()
+            if not CanDrop() then return end
+            RunConsoleCommand("ZB_AttachDrop", item.key)
+        end
     end
 
     return row
 end
 
-local function AddAmmoRow(scroll, index, item, menu)
-    local row = vgui.Create("DButton")
-    row:SetText("")
-    row:Dock(TOP)
-    row:DockMargin(0, 0, S(6), S(8))
-    row:SetTall(S(70))
-    scroll:AddItem(row)
-
-    function row:Paint(w, h)
-        local hov = self:IsHovered()
-        self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, hov and 1 or 0)
-        if self.sel > 0.02 then
-            DrawPanel(0, 0, w, h, S(10), 0.15, true, self.sel * 0.75)
-        else
-            surface.SetDrawColor(255, 255, 255, 36)
-            surface.DrawRect(S(8), h - 1, w - S(16), 1)
-        end
-        if hov then
-            draw.NoTexture()
-            surface.SetDrawColor(255, 255, 255, 255)
-            local m = h / 2
-            local tri = { { x = 0, y = m - S(6) }, { x = S(9), y = m }, { x = 0, y = m + S(6) } }
-            surface.DrawPoly(tri)
-            surface.DrawPoly({ tri[3], tri[2], tri[1] })
-        end
-
-        Text(string.format("%02d", index), "ZC_Gear_Small", S(24), h / 2, Color(255, 255, 255, Lerp(self.sel, 110, 240)), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-
-        local textX = S(64)
-        Text(FitText(item.name, "ZC_Gear_Name", w - textX - S(210)), "ZC_Gear_Name", textX, h / 2 - S(2), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
-        surface.SetDrawColor(255, 255, 255, hov and 255 or 110)
-        surface.DrawRect(textX, h / 2 + S(3), S(46), 2)
-        Text("AMMUNITION", "ZC_Gear_Small", textX, h / 2 + S(9), col_dim)
-
-        Text(string.format("%.1f", item.weight), "ZC_Gear_Num", w - S(16), h / 2, col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-        Text(tostring(item.count), "ZC_Gear_Big", w - S(78), h / 2 - S(4), col_text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-        Text("ROUNDS", "ZC_Gear_Small", w - S(78), h / 2 + S(14), col_dim, TEXT_ALIGN_RIGHT)
-    end
-
-    function row:DoClick()
-        if not CanDrop() then return end
-        net.Start("drop_ammo")
-            net.WriteFloat(item.id)
-            net.WriteFloat(math.min(menu.dropCount, item.count))
-        net.SendToServer()
-    end
-
-    function row:DoRightClick()
-        if not CanDrop() then return end
-        net.Start("drop_ammo")
-            net.WriteFloat(item.id)
-            net.WriteFloat(item.count)
-        net.SendToServer()
-    end
-
-    return row
-end
-
-local function StatusOf(total)
-    if total < NO_PENALTY then return "LIGHT" end
-    if total < HEAVY then return "LOADED" end
-    if total < RECOMMENDED_MAX then return "HEAVY" end
-    return "OVERLOADED"
-end
-
-local function PaintWeight(self, w, h)
-    DrawPanel(0, 0, w, h, S(14), 0)
-
-    local total, equipment, ammo, weapons, speed = CalcWeight()
-    local pad = S(26)
-
-    Text("CARRIED WEIGHT", "ZC_Gear_Label", pad, S(20), col_dim)
-    surface.SetFont("ZC_Gear_Label")
-    local lw = surface.GetTextSize("CARRIED WEIGHT") + S(16)
-    Text(string.format("%.1f", total), "ZC_Gear_Num", pad + lw, S(18), col_text)
-    surface.SetFont("ZC_Gear_Num")
-    local nw = surface.GetTextSize(string.format("%.1f", total)) + S(8)
-    Text(string.format("/ %d   -   equipment %.1f   -   ammo %.1f   -   weapons %.1f", RECOMMENDED_MAX, equipment, ammo, weapons), "ZC_Gear_Label", pad + lw + nw, S(20), col_dim)
-
-    Text(string.format("SPEED %d%%", math.Round(speed * 100)), "ZC_Gear_Label", w - pad, S(20), col_dim, TEXT_ALIGN_RIGHT)
-
-    -- the ticked scale (0 .. recommended max)
-    local x0, x1 = pad, w - pad
-    local sw = x1 - x0
-    local y = S(78)
-    local function X(weight) return x0 + math.Clamp(weight / RECOMMENDED_MAX, 0, 1) * sw end
-
-    surface.SetDrawColor(255, 255, 255, 110)
-    surface.DrawRect(x0, y, sw, 1)
-    for wt = 0, RECOMMENDED_MAX, 5 do
-        local major = wt % 20 == 0
-        surface.SetDrawColor(255, 255, 255, major and 130 or 60)
-        surface.DrawRect(X(wt), y - (major and S(14) or S(7)), 1, major and S(14) or S(7))
-    end
-
-    -- filled part
-    local fx = X(total)
-    surface.SetDrawColor(255, 255, 255, 235)
-    for px = x0, fx - 1, S(5) do
-        surface.DrawRect(px, y - S(4), 2, S(7))
-    end
-
-    -- pointer
-    draw.NoTexture()
-    local tri = { { x = fx - S(8), y = y - S(26) }, { x = fx + S(8), y = y - S(26) }, { x = fx, y = y - S(13) } }
-    surface.SetDrawColor(255, 255, 255, 255)
-    surface.DrawPoly(tri)
-    surface.DrawPoly({ tri[3], tri[2], tri[1] })
-
-    -- markers
-    local function Marker(weight, label, align, bright)
-        local mx = X(weight)
-        surface.SetDrawColor(255, 255, 255, bright and 255 or 160)
-        surface.DrawRect(mx, y, 1, S(18))
-        Text(label, "ZC_Gear_Small", mx, y + S(22), bright and col_text or col_dim, align)
-    end
-    Marker(NO_PENALTY, "NO PENALTY - 15.6", TEXT_ALIGN_CENTER)
-    Marker(HEAVY, "HEAVY - 70", TEXT_ALIGN_CENTER)
-    Marker(RECOMMENDED_MAX, "RECOMMENDED MAX - 140", TEXT_ALIGN_RIGHT, true)
-end
-
-local function Open()
+function hg.GearMenu.Open(sectionId)
     if IsValid(hg.GearMenu.Panel) then
-        hg.GearMenu.Panel:Close()
+        if sectionId then
+            hg.GearMenu.Panel:SetSection(sectionId)
+        else
+            hg.GearMenu.Panel:Close()
+        end
         return
     end
 
     local ply = LocalPlayer()
     if not IsValid(ply) or not ply:Alive() then return end
 
-    local W = math.min(ScrW() - S(60), S(1180))
-    local H = math.min(ScrH() - S(40), S(800))
-    local pad = S(30)
+    local W = math.min(ScrW() - S(60), S(980))
+    local H = math.min(ScrH() - S(40), S(760))
+
+    local TITLE_H = S(56)
+    local SIDE_W = S(76)
+    local PAD = S(14)
 
     local menu = vgui.Create("DPanel")
     hg.GearMenu.Panel = menu
@@ -517,108 +476,224 @@ local function Open()
     menu:MakePopup()
     menu:SetKeyboardInputEnabled(false)
     menu:SetAlpha(0)
-    menu:AlphaTo(255, 0.18, 0)
+    menu:AlphaTo(255, 0.15, 0)
     menu.dropCount = 10
+    menu.section = SectionById(sectionId or "equipment").id
+    menu.filter = ""
+    menu.sortKey = "item"
+    menu.sortAsc = true
+    menu.counts = {}
 
-    -- a see-through layer behind the menu (clicking outside the menu closes it, and the mouse stays invisible there too)
+    -- a see-through layer behind the menu: clicking outside closes it
     local backdrop = vgui.Create("DPanel")
     backdrop:SetPos(0, 0)
     backdrop:SetSize(ScrW(), ScrH())
     backdrop:MakePopup()
     backdrop:SetKeyboardInputEnabled(false)
     backdrop:SetAlpha(0)
-    backdrop:AlphaTo(255, 0.18, 0)
-    backdrop:SetCursor("blank")
-    function backdrop:Paint(w, h) surface.SetDrawColor(0, 0, 0, 90) surface.DrawRect(0, 0, w, h) end
+    backdrop:AlphaTo(255, 0.15, 0)
+    function backdrop:Paint(w, h) surface.SetDrawColor(0, 0, 0, 110) surface.DrawRect(0, 0, w, h) end
     function backdrop:OnMousePressed() if IsValid(menu) then menu:Close() end end
     backdrop:MoveToBack()
     menu:MoveToFront()
-
-    -- the crosshair, above everything and not taking any clicks
-    local crosshair = vgui.Create("DPanel")
-    crosshair:SetPos(0, 0)
-    crosshair:SetSize(ScrW(), ScrH())
-    crosshair:MakePopup()
-    crosshair:SetKeyboardInputEnabled(false)
-    crosshair:SetMouseInputEnabled(false)
-    crosshair:SetCursor("blank")
-    function crosshair:Paint()
-        local mx, my = input.GetCursorPos()
-        DrawCrosshair(mx, my, IsValid(menu) and menu:GetAlpha() / 255 or 1)
-    end
-    crosshair:MoveToFront()
-    menu.layers = { backdrop, crosshair }
+    menu.layers = { backdrop }
 
     function menu:Paint(w, h)
-        -- (no window box: like the radial menu, the panels float over the game)
-        Text("EQUIPMENT & AMMO", "ZC_Gear_Small", pad + S(4), S(16), col_dim)
-        Text("Gear", "ZC_Gear_Title", pad, S(30), col_text)
+        surface.SetDrawColor(11, 11, 12, 244)
+        surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(18, 18, 20, 255)
+        surface.DrawRect(0, 0, SIDE_W, h)
+        Outline(0, 0, w, h, Color(255, 255, 255, 40))
+
+        -- title bar
+        surface.SetDrawColor(255, 74, 43, 255)
+        surface.DrawRect(0, 0, S(90), S(3))
+        Text("INVENTORY", "ZC_Inv_Title", PAD, TITLE_H / 2 + S(1), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+
+        local total, equipment, ammo, weapons, speed = CalcWeight()
+        local boxW, boxH = S(170), S(34)
+        local boxX, boxY = w - PAD - S(44) - S(12) - boxW, (TITLE_H - boxH) / 2
+        surface.SetDrawColor(26, 26, 28, 255)
+        surface.DrawRect(boxX, boxY, boxW, boxH)
+        Outline(boxX, boxY, boxW, boxH, Color(255, 255, 255, 70))
+        Text(string.format("%.2f / %d", total, RECOMMENDED_MAX), "ZC_Inv_Num", boxX + boxW / 2, boxY + boxH / 2, total >= HEAVY and col_sig or col_text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+        Text(StatusOf(total), "ZC_Inv_Small", boxX - S(14), TITLE_H / 2 - S(8), col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        Text(string.format("SPEED %d%%", math.Round(speed * 100)), "ZC_Inv_Small", boxX - S(14), TITLE_H / 2 + S(9), col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+
+        -- weight bar under the title bar (ticks at "no penalty" and "heavy")
+        local by = TITLE_H
+        surface.SetDrawColor(255, 255, 255, 20)
+        surface.DrawRect(0, by, w, S(4))
+        surface.SetDrawColor(255, 74, 43, 255)
+        surface.DrawRect(0, by, w * math.Clamp(total / RECOMMENDED_MAX, 0, 1), S(4))
+        surface.SetDrawColor(255, 255, 255, 120)
+        surface.DrawRect(w * NO_PENALTY / RECOMMENDED_MAX, by, 1, S(4))
+        surface.DrawRect(w * HEAVY / RECOMMENDED_MAX, by, 1, S(4))
+        surface.SetDrawColor(255, 255, 255, 30)
+        surface.DrawRect(0, by + S(4), w, 1)
+
+        -- the weight split under the toolbar, right side of the footer
+        local fy = h - S(44)
+        surface.SetDrawColor(255, 255, 255, 22)
+        surface.DrawRect(SIDE_W + PAD, fy, w - SIDE_W - PAD * 2, 1)
+        Text(string.format("EQUIPMENT %.1f   AMMO %.1f   WEAPONS %.1f", equipment, ammo, weapons), "ZC_Inv_Small", w - PAD, fy + S(22), col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+
+        local sec = SectionById(self.section)
+        local x = SIDE_W + PAD
+        for _, hint in ipairs(sec.hint) do
+            Text(hint[1], "ZC_Inv_Small", x, fy + S(22), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            surface.SetFont("ZC_Inv_Small")
+            x = x + surface.GetTextSize(hint[1]) + S(8)
+            Text(hint[2], "ZC_Inv_Small", x, fy + S(22), col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            x = x + surface.GetTextSize(hint[2]) + S(22)
+        end
     end
 
-    -- close button (x)
+    -- close button
     local close = vgui.Create("DButton", menu)
     close:SetText("")
-    close:SetSize(S(46), S(46))
-    close:SetPos(W - pad - S(46), S(26))
+    close:SetSize(S(36), S(36))
+    close:SetPos(W - PAD - S(36), (TITLE_H - S(36)) / 2)
     function close:Paint(w, h)
-        self.sel = Lerp(math.min(FrameTime() * 12, 1), self.sel or 0, self:IsHovered() and 1 or 0)
-        DrawPanel(0, 0, w, h, S(8), self.sel, true)
-        local m = S(9)
-        surface.SetDrawColor(255, 255, 255, 255)
-        surface.DrawLine(m + 4, m + 4, w - m - 4, h - m - 4)
-        surface.DrawLine(m + 5, m + 4, w - m - 3, h - m - 4)
-        surface.DrawLine(w - m - 4, m + 4, m + 4, h - m - 4)
-        surface.DrawLine(w - m - 3, m + 4, m + 5, h - m - 4)
+        local hov = self:IsHovered()
+        surface.SetDrawColor(hov and 255 or 26, hov and 74 or 26, hov and 43 or 28, 255)
+        surface.DrawRect(0, 0, w, h)
+        Outline(0, 0, w, h, Color(255, 255, 255, hov and 0 or 70))
+        local m = S(11)
+        surface.SetDrawColor(hov and col_black or col_text)
+        surface.DrawLine(m, m, w - m, h - m)
+        surface.DrawLine(m + 1, m, w - m + 1, h - m)
+        surface.DrawLine(w - m, m, m, h - m)
+        surface.DrawLine(w - m + 1, m, m + 1, h - m)
     end
     function close:DoClick() menu:Close() end
 
-    -- the two sections
-    local colTop = S(104)
-    local weightH = S(118)
-    local colH = H - colTop - weightH - S(24) - pad
-    local gap = S(26)
-    local colW = (W - pad * 2 - gap) / 2
+    -- section tiles
+    local listTop = TITLE_H + S(4) + PAD
+    for i, sec in ipairs(SECTIONS) do
+        local tile = vgui.Create("DButton", menu)
+        tile:SetText("")
+        tile:SetCursor("hand")
+        tile:SetSize(S(56), S(56))
+        tile:SetPos((SIDE_W - S(56)) / 2, listTop + (i - 1) * S(64))
+        tile:SetTooltip(sec.name)
+        function tile:Paint(w, h)
+            local active = menu.section == sec.id
+            self.sel = Lerp(math.min(FrameTime() * 14, 1), self.sel or 0, (active or self:IsHovered()) and 1 or 0)
+            surface.SetDrawColor(26, 26, 28, 255)
+            surface.DrawRect(0, 0, w, h)
+            if active then
+                surface.SetDrawColor(255, 74, 43, 255)
+                surface.DrawRect(0, 0, S(3), h)
+                Outline(0, 0, w, h, Color(255, 74, 43, 150))
+            elseif self:IsHovered() then
+                Outline(0, 0, w, h, Color(255, 255, 255, 80))
+            end
+            local c = active and col_sig or col_text
+            DrawSectionIcon(sec.id, (w - S(30)) / 2, (h - S(30)) / 2 - S(2), S(30), Color(c.r, c.g, c.b, active and 255 or 190))
 
-    local function MakeColumn(x, title, num)
-        local col = vgui.Create("DPanel", menu)
-        col:SetPos(x, colTop)
-        col:SetSize(colW, colH)
-        col.title = title
-        col.num = num
-        col.rightText = ""
-        function col:Paint(w, h)
-            DrawPanel(0, 0, w, h, S(16), 0) -- (a section does not light up when the mouse is over it, only its rows do)
-            Text(self.num, "ZC_Gear_Small", S(26), S(32), col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            Text(self.title, "ZC_Gear_Sect", S(26) + S(32), S(32), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-            Text(self.rightText, "ZC_Gear_Label", w - S(26), S(34), col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            local n = menu.counts[sec.id] or 0
+            if n > 0 then
+                Text(tostring(n), "ZC_Inv_Small", w - S(6), h - S(6), active and col_text or col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+            end
         end
-        local scroll = vgui.Create("DScrollPanel", col)
-        scroll:SetPos(S(18), S(62))
-        scroll:SetSize(colW - S(36), colH - S(62) - S(52))
-        StyleScroll(scroll)
-        col.scroll = scroll
-        return col
+        function tile:DoClick()
+            surface.PlaySound("ui/rem_click.wav")
+            menu:SetSection(sec.id)
+        end
     end
 
-    local equipCol = MakeColumn(pad, "EQUIPMENT", "01")
-    local ammoCol = MakeColumn(pad + colW + gap, "AMMO", "02")
-    ammoCol.scroll:SetTall(colH - S(62) - S(104)) -- (room for the hints and the count slider below the list)
+    -- toolbar: search + sort buttons (+ the section name)
+    local content = vgui.Create("DPanel", menu)
+    content:SetPos(SIDE_W + PAD, listTop)
+    content:SetSize(W - SIDE_W - PAD * 2, H - listTop - S(52))
+    content.Paint = function() end
 
-    -- hints
-    function equipCol:PaintOver(w, h)
-        Text("LMB", "ZC_Gear_Small", S(22), h - S(34), col_text)
-        Text("drop equipment", "ZC_Gear_Small", S(22) + S(34), h - S(34), col_dim)
+    local toolbar = vgui.Create("DPanel", content)
+    toolbar:Dock(TOP)
+    toolbar:SetTall(S(36))
+    toolbar:DockMargin(0, 0, 0, S(10))
+    toolbar.Paint = function(self, w, h)
+        local sec = SectionById(menu.section)
+        Text(sec.name, "ZC_Inv_Small", w, h / 2, col_dim, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
     end
 
-    -- ammo count slider (bottom of the ammo section)
+    local search = vgui.Create("DTextEntry", toolbar)
+    search:Dock(LEFT)
+    search:SetWide(S(250))
+    search:DockMargin(0, 0, S(10), 0)
+    search:SetFont("ZC_Inv_Cat")
+    search:SetTextColor(col_text)
+    search:SetCursorColor(col_sig)
+    search:SetPaintBackground(false)
+    function search:Paint(w, h)
+        surface.SetDrawColor(14, 14, 16, 245)
+        surface.DrawRect(0, 0, w, h)
+        Outline(0, 0, w, h, self:HasFocus() and Color(255, 74, 43, 220) or Color(255, 255, 255, 60))
+        if self:GetText() == "" and not self:HasFocus() then
+            Text("SEARCH", "ZC_Inv_Small", S(12), h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
+        self:DrawTextEntryText(col_text, Color(255, 74, 43, 90), col_sig)
+    end
+    function search:OnGetFocus() menu:SetKeyboardInputEnabled(true) end
+    function search:OnLoseFocus() menu:SetKeyboardInputEnabled(false) end
+    function search:OnChange()
+        menu.filter = string.lower(self:GetValue() or "")
+        menu:RebuildList()
+    end
+
+    local function SortButton(label, key)
+        local btn = vgui.Create("DButton", toolbar)
+        btn:SetText("")
+        btn:SetCursor("hand")
+        btn:Dock(LEFT)
+        surface.SetFont("ZC_Inv_Small")
+        btn:SetWide(surface.GetTextSize(label) + S(44))
+        btn:DockMargin(0, 0, S(6), 0)
+        function btn:Paint(w, h)
+            local active = menu.sortKey == key
+            local hov = self:IsHovered()
+            surface.SetDrawColor(active and 36 or 26, active and 36 or 26, active and 38 or 28, 255)
+            surface.DrawRect(0, 0, w, h)
+            Outline(0, 0, w, h, active and Color(255, 74, 43, 190) or Color(255, 255, 255, hov and 90 or 50))
+            Text(label, "ZC_Inv_Small", S(14), h / 2, active and col_text or col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            if active then
+                surface.SetDrawColor(255, 74, 43, 255)
+                local ax, ay = w - S(16), h / 2
+                if menu.sortAsc then
+                    Poly({ {x = ax - S(4), y = ay + S(3)}, {x = ax + S(4), y = ay + S(3)}, {x = ax, y = ay - S(3)} })
+                else
+                    Poly({ {x = ax - S(4), y = ay - S(3)}, {x = ax + S(4), y = ay - S(3)}, {x = ax, y = ay + S(3)} })
+                end
+            end
+        end
+        function btn:DoClick()
+            if menu.sortKey == key then
+                menu.sortAsc = not menu.sortAsc
+            else
+                menu.sortKey = key
+                menu.sortAsc = true
+            end
+            menu:RebuildList()
+        end
+    end
+    SortButton("ITEM", "item")
+    SortButton("CATEGORY", "category")
+
+    -- footer: ammo count slider (only in the ammo section)
+    local footer = vgui.Create("DPanel", content)
+    footer:Dock(BOTTOM)
+    footer:SetTall(S(40))
+    footer.Paint = function() end
+
     local sliderMin, sliderMax = 1, 60
-    local slider = vgui.Create("DButton", ammoCol)
+    local slider = vgui.Create("DButton", footer)
     slider:SetText("")
-    slider:SetPos(S(22), colH - S(46))
-    slider:SetSize(colW - S(44), S(30))
+    slider:SetSize(S(330), S(30))
     local dragging = false
-    local TRACK_X0 = S(60)
-    local function TrackX1(w) return w - S(56) end -- (right up to the number)
+    local TRACK_X0 = S(64)
+    local function TrackX1(w) return w - S(50) end
     local function SetFrac(self, x)
         local x0, x1 = TRACK_X0, TrackX1(self:GetWide())
         local frac = math.Clamp((x - x0) / (x1 - x0), 0, 1)
@@ -640,80 +715,103 @@ local function Open()
     end
     function slider:Paint(w, h)
         local frac = (menu.dropCount - sliderMin) / (sliderMax - sliderMin)
-        Text("COUNT", "ZC_Gear_Small", 0, h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Text("COUNT", "ZC_Inv_Small", 0, h / 2, col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         local tx0, tx1 = TRACK_X0, TrackX1(w)
-        surface.SetDrawColor(255, 255, 255, 70)
-        surface.DrawRect(tx0, h / 2, tx1 - tx0, 1)
-        surface.SetDrawColor(255, 255, 255, 255)
-        surface.DrawRect(tx0, h / 2 - 1, (tx1 - tx0) * frac, 2)
+        surface.SetDrawColor(255, 255, 255, 40)
+        surface.DrawRect(tx0, h / 2, tx1 - tx0, 2)
+        surface.SetDrawColor(255, 74, 43, 255)
+        surface.DrawRect(tx0, h / 2, (tx1 - tx0) * frac, 2)
         local kx = tx0 + (tx1 - tx0) * frac
-        draw.NoTexture()
-        local d = S(7)
-        local dia = { { x = kx, y = h / 2 - d }, { x = kx + d, y = h / 2 }, { x = kx, y = h / 2 + d }, { x = kx - d, y = h / 2 } }
-        surface.SetDrawColor(10, 10, 12, 255)
-        surface.DrawPoly(dia)
-        surface.DrawPoly({ dia[4], dia[3], dia[2], dia[1] })
-        surface.SetDrawColor(255, 255, 255, 255)
-        for i = 1, 4 do surface.DrawLine(dia[i].x, dia[i].y, dia[i % 4 + 1].x, dia[i % 4 + 1].y) end
-        Text(tostring(menu.dropCount), "ZC_Gear_Big", w, h / 2, col_text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+        surface.SetDrawColor(237, 237, 237, 255)
+        surface.DrawRect(kx - S(4), h / 2 - S(8), S(8), S(18))
+        Text(tostring(menu.dropCount), "ZC_Inv_Num", w, h / 2, col_text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+    end
+    function footer:PerformLayout(w, h)
+        slider:SetPos(w - slider:GetWide(), (h - slider:GetTall()) / 2)
+        slider:SetVisible(menu.section == "ammo")
     end
 
-    function ammoCol:PaintOver(w, h)
-        Text("LMB", "ZC_Gear_Small", S(22), h - S(78), col_text)
-        Text("drop count", "ZC_Gear_Small", S(22) + S(34), h - S(78), col_dim)
-        Text("RMB", "ZC_Gear_Small", S(22) + S(130), h - S(78), col_text)
-        Text("drop all", "ZC_Gear_Small", S(22) + S(164), h - S(78), col_dim)
+    local scroll = vgui.Create("DScrollPanel", content)
+    scroll:Dock(FILL)
+    StyleScroll(scroll)
+    menu.scroll = scroll
+
+    -- ---------------------------------------------------------------------------------------
+    -- lists
+    -- ---------------------------------------------------------------------------------------
+    local function Matches(item)
+        if menu.filter == "" then return true end
+        return string.find(string.lower(item.name), menu.filter, 1, true) ~= nil
+            or string.find(string.lower(item.category or ""), menu.filter, 1, true) ~= nil
     end
 
-    -- the weight bar
-    local weight = vgui.Create("DPanel", menu)
-    weight:SetPos(pad, H - pad - weightH)
-    weight:SetSize(W - pad * 2, weightH)
-    weight.Paint = PaintWeight
+    function menu:RebuildList()
+        local sec = SectionById(self.section)
+        local vbar = scroll:GetVBar()
+        local keep = IsValid(vbar) and vbar:GetScroll() or 0
 
-    -- (re)build the rows from the player's real equipment / ammo
+        scroll:Clear()
+
+        local items = {}
+        for _, item in ipairs(self.data[sec.id] or {}) do
+            if Matches(item) then items[#items + 1] = item end
+        end
+
+        local key, asc = self.sortKey, self.sortAsc
+        table.sort(items, function(a, b)
+            local av, bv
+            if key == "category" then
+                av, bv = a.category, b.category
+                if av == bv then av, bv = a.name, b.name end
+            else
+                av, bv = a.name, b.name
+            end
+            if asc then return av < bv end
+            return av > bv
+        end)
+
+        for _, item in ipairs(items) do AddRow(self, scroll, sec, item) end
+
+        if #items == 0 then
+            local empty = vgui.Create("DPanel")
+            empty:Dock(TOP)
+            empty:SetTall(S(60))
+            function empty:Paint(w, h)
+                Text(self.text, "ZC_Inv_Small", S(6), S(14), col_dim)
+            end
+            empty.text = (menu.filter ~= "" and "NOTHING MATCHES THE SEARCH") or sec.empty
+            scroll:AddItem(empty)
+        end
+
+        if IsValid(vbar) then vbar:SetScroll(keep) end
+        footer:InvalidateLayout(true)
+    end
+
     function menu:Rebuild()
-        local equipment = GetEquipment()
-        local ammo = GetAmmo()
-
-        equipCol.scroll:Clear()
-        ammoCol.scroll:Clear()
-
-        for i, item in ipairs(equipment) do AddEquipmentRow(equipCol.scroll, i, item) end
-        for i, item in ipairs(ammo) do AddAmmoRow(ammoCol.scroll, i, item, menu) end
-
-        local eqWeight, rounds, ammoWeight = 0, 0, 0
-        for _, item in ipairs(equipment) do eqWeight = eqWeight + (item.mass or 0) end
-        for _, item in ipairs(ammo) do rounds = rounds + item.count ammoWeight = ammoWeight + item.weight end
-        equipCol.rightText = string.format("%.1f WT", eqWeight)
-        ammoCol.rightText = string.format("%d ROUNDS  -  %.1f WT", rounds, ammoWeight)
-
-        if #equipment == 0 then
-            local empty = vgui.Create("DLabel")
-            empty:SetText("")
-            empty:Dock(TOP)
-            empty:SetTall(S(60))
-            function empty:Paint(w, h) Text("NOTHING EQUIPPED", "ZC_Gear_Label", S(8), S(10), col_dim) end
-            equipCol.scroll:AddItem(empty)
+        self.data = {}
+        for _, sec in ipairs(SECTIONS) do
+            self.data[sec.id] = sec.get()
+            self.counts[sec.id] = #self.data[sec.id]
         end
-        if #ammo == 0 then
-            local empty = vgui.Create("DLabel")
-            empty:SetText("")
-            empty:Dock(TOP)
-            empty:SetTall(S(60))
-            function empty:Paint(w, h) Text("NO AMMO", "ZC_Gear_Label", S(8), S(10), col_dim) end
-            ammoCol.scroll:AddItem(empty)
-        end
+        self:RebuildList()
+    end
+
+    function menu:SetSection(id)
+        if self.section == id then return end
+        self.section = id
+        scroll:GetVBar():SetScroll(0)
+        self:RebuildList()
     end
 
     function menu:Close()
         if self.closing then return end
         self.closing = true
         self:SetMouseInputEnabled(false)
+        self:SetKeyboardInputEnabled(false)
         for _, layer in ipairs(self.layers or {}) do
-            if IsValid(layer) then layer:SetMouseInputEnabled(false) layer:AlphaTo(0, 0.12, 0) end
+            if IsValid(layer) then layer:SetMouseInputEnabled(false) layer:AlphaTo(0, 0.1, 0) end
         end
-        self:AlphaTo(0, 0.12, 0, function() if IsValid(self) then self:Remove() end end)
+        self:AlphaTo(0, 0.1, 0, function() if IsValid(self) then self:Remove() end end)
     end
 
     function menu:OnRemove()
@@ -726,10 +824,6 @@ local function Open()
     function menu:Think()
         if self.closing then return end
 
-        -- clicking a panel raises it: keep the crosshair on top of everything, always
-        local crosshairLayer = self.layers and self.layers[2]
-        if IsValid(crosshairLayer) then crosshairLayer:MoveToFront() end
-
         -- esc menu, death or being knocked out closes it
         local p = LocalPlayer()
         local org = IsValid(p) and p.organism or nil
@@ -738,7 +832,7 @@ local function Open()
             return
         end
 
-        -- the lists follow what the player really has (drops, pickups ...)
+        -- the lists follow what the player really has (drops, pickups, attachments put on / taken off ...)
         if (self.nextCheck or 0) < CurTime() then
             self.nextCheck = CurTime() + 0.2
             local sig = Signature()
@@ -749,35 +843,27 @@ local function Open()
         end
     end
 
-    local rebuild = menu.Rebuild
-    function menu:Rebuild()
-        rebuild(self)
-        BlankCursor(self)
-    end
-
     menu.sig = Signature()
     menu:Rebuild()
 end
 
-concommand.Add("hg_gearmenu", Open)
+concommand.Add("hg_inventory", function() hg.GearMenu.Open() end)
+concommand.Add("hg_gearmenu", function() hg.GearMenu.Open() end)
 
 -- ---------------------------------------------------------------------------------------------
--- the radial menu entry: one "Gear" instead of "Drop Equipment" + "Drop Ammo"
+-- the radial menu entry: one "Inventory" in place of Gear / Drop Equipment / Drop Ammo / Attachments Menu
 -- ---------------------------------------------------------------------------------------------
 hook.Add("radialOptions", "static-gear", function()
     local ply = LocalPlayer()
     local organism = ply.organism or {}
     if organism.otrub or not ply:Alive() then return end
 
-    if #GetEquipment() == 0 and #GetAmmo() == 0 then return end
-
-    -- (the fifth field is the icon: the old "Drop Equipment" one of the radial menu)
     hg.radialOptions[#hg.radialOptions + 1] = {
         function()
-            RunConsoleCommand("hg_gearmenu")
+            hg.GearMenu.Open()
             return 0
         end,
-        "Gear",
+        "Inventory",
         nil,
         nil,
         Material("radialmenu/droparmor.png", "smooth mips")

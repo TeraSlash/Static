@@ -264,20 +264,8 @@ if CLIENT then
 		
 		if !lply:Alive() or !organism or organism.otrub or !organism.canmove then return end
 		
-		local attmenu = {
-			[1] = function()
-				RunConsoleCommand("hg_get_attachments", 0)
-
-				return 0
-			end,
-			[2] = "Attachments Menu"
-		}
-
+		-- (the attachments are a section of the Inventory window now - no radial entry of their own)
         if !IsValid(wep) or !ishgweapon(wep) then
-			if #hg.GetAttachmentsInv() > 0 then
-				hg.radialOptions[#hg.radialOptions + 1] = attmenu
-			end
-
 			return
 		end
 		
@@ -315,7 +303,6 @@ if CLIENT then
                 end,
                 [2] = "Reset Posture"
             },
-			[3] = attmenu,
         }
 
         if wep.GetDrum then
