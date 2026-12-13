@@ -8,15 +8,7 @@ hg = hg or {}
 
 local SAVE_FILE = "static_autopsy_report.json"
 
--- Edge overlay: same shader as the "low oxygen" screen effect. Raise for stronger grain and
--- darker edges, lower for subtler. The client convar static_autopsy_overlay 0 turns it off.
-local OVERLAY_O2 = 24
-
 local cvTilt = CreateClientConVar("static_autopsy_stamp_tilt", "1", true, false, "Tilt the DECEASED stamp (0 = draw it straight)", 0, 1)
-local cvOverlay = CreateClientConVar("static_autopsy_overlay", "1", true, false, "Moving low-oxygen style edge grain behind the Autopsy Report", 0, 1)
-
-local noiseMat = Material("effects/shaders/zb_grainwhite")
-local cvReduce = GetConVar("hg_reduce_screeneffects")
 
 -- ---------------------------------------------------------------------------
 -- Storage
@@ -41,7 +33,7 @@ net.Receive("Static_AutopsyReport", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- Look (follows the black and white menu)
+-- Look (follows the logo sheet: warm black #0B0B0C, ink #1A1A1C, paper #EDEDED, signal red #FF4A2B)
 -- ---------------------------------------------------------------------------
 local function S(n)
     return math.floor(n * ScrH() / 1080 + 0.5)
@@ -76,21 +68,23 @@ end
 hook.Add("OnScreenSizeChanged", "Static_AutopsyFonts", CreateFonts)
 CreateFonts()
 
-local col_text = Color(238, 238, 241)
-local col_dim = Color(154, 154, 160)
-local col_label = Color(172, 172, 178)
-local col_card = Color(30, 30, 33, 235)
+local col_text = Color(237, 237, 237)
+local col_dim = Color(154, 152, 148)
+local col_label = Color(172, 170, 166)
+local col_card = Color(26, 26, 28, 235)
 local col_line = Color(255, 255, 255, 40)
-local col_white = Color(255, 255, 255)
-local col_ink = Color(10, 10, 12)
-local col_ink_dim = Color(60, 60, 66)
-local col_ink_label = Color(70, 70, 76)
-local col_stamp = Color(255, 255, 255, 200)
-local col_stamp_line = Color(255, 255, 255, 190)
+local col_paper = Color(237, 237, 237)
+local col_signal = Color(255, 74, 43)
+local col_signal_dim = Color(255, 74, 43, 200)
+local col_ink = Color(11, 11, 12)
+local col_ink_dim = Color(88, 22, 12) -- small print on the red cause block
+local col_ink_label = Color(100, 28, 14)
+local col_stamp = Color(255, 74, 43, 235)
+local col_stamp_line = Color(255, 74, 43, 225)
+local col_stamp_inner = Color(255, 74, 43, 110)
 local col_box_dim = Color(255, 255, 255, 70)
-local col_cause = Color(236, 236, 240, 245)
-local col_tl_line = Color(255, 255, 255, 120)
-local col_figbox = Color(8, 8, 10, 235)
+local col_tl_line = Color(255, 255, 255, 110)
+local col_figbox = Color(11, 11, 12, 235)
 local col_figline = Color(255, 255, 255, 60)
 
 local function FitText(text, font, maxW)
@@ -217,14 +211,15 @@ local MARKER_POS = {
 -- the X sits in the middle of the lost part
 local CROSS_POS = {head = {0.002, 0.061}, larm = {0.151, 0.345}, rarm = {-0.163, 0.365}, lleg = {0.073, 0.685}, rleg = {-0.093, 0.675}}
 
--- dark grey when unhurt, then slowly yellow > orange > red with the damage; a lost part is black
+-- ink grey when unhurt, then climbing from a dull ember to the signal red and a hot coral with the damage;
+-- a lost part is black
 local SEV_COLOURS = {
-    [0] = {36, 36, 38},
-    [1] = {104, 94, 44},
-    [2] = {196, 170, 42},
-    [3] = {220, 124, 32},
-    [4] = {212, 76, 30},
-    [5] = {190, 32, 32},
+    [0] = {34, 34, 36},
+    [1] = {98, 42, 32},
+    [2] = {152, 54, 34},
+    [3] = {206, 64, 38},
+    [4] = {255, 74, 43},
+    [5] = {255, 138, 108},
 }
 
 local function SeverityColour(sev)
@@ -251,7 +246,7 @@ local function DrawFigure(x, y, w, H, report, sevByZone, lostSet)
         local lost = lostSet[zone]
         draw.NoTexture()
 
-        -- fill: grey > yellow > orange > red with the damage, black when the part is gone
+        -- fill: ink > ember > signal red > coral with the damage, black when the part is gone
         do
             if lost then
                 surface.SetDrawColor(0, 0, 0, 255)
@@ -274,9 +269,9 @@ local function DrawFigure(x, y, w, H, report, sevByZone, lostSet)
         local n = #p / 2
         for pass = 1, 2 do
             if pass == 1 then
-                surface.SetDrawColor(150, 150, 156, lost and 30 or 28)
+                surface.SetDrawColor(160, 158, 154, lost and 30 or 28)
             else
-                surface.SetDrawColor(165, 165, 171, lost and 120 or 235)
+                surface.SetDrawColor(176, 174, 170, lost and 120 or 235)
             end
             local o = pass == 1 and 2 or 0
             for i = 0, n - 1 do
@@ -301,7 +296,7 @@ local function DrawFigure(x, y, w, H, report, sevByZone, lostSet)
         if lostSet[key] then
             local px, py = cx + spot[1] * H, top + spot[2] * H
             local s = S(10)
-            surface.SetDrawColor(235, 235, 240, 255)
+            surface.SetDrawColor(col_signal)
             for off = -1, 1 do
                 surface.DrawLine(px - s + off, py - s, px + s + off, py + s)
                 surface.DrawLine(px - s + off, py + s, px + s + off, py - s)
@@ -322,9 +317,9 @@ local function DrawFigure(x, y, w, H, report, sevByZone, lostSet)
             local mx = cx + (pos[1] + offset) * H
             local my = top + pos[2] * H + ((f.zone == "larm" or f.zone == "rarm" or f.zone == "lleg" or f.zone == "rleg") and (k * 0.06 * H) or 0)
             local r = S(12)
-            surface.SetDrawColor(0, 0, 0, 200)
+            surface.SetDrawColor(11, 11, 12, 235)
             Circle(mx, my, r + 2, 20)
-            surface.SetDrawColor(255, 255, 255, 255)
+            surface.SetDrawColor(col_paper)
             Circle(mx, my, r, 20)
             draw.SimpleText(tostring(f.n or "?"), "ZC_AR_Num", mx, my, col_ink, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         end
@@ -341,7 +336,7 @@ end
 
 local function Card(x, y, w, h, label, value)
     Box(x, y, w, h, col_card)
-    Box(x, y, S(3), h, col_white)
+    Box(x, y, S(3), h, col_signal)
     Text(label, "ZC_AR_Label", x + S(16), y + S(11), col_label)
     Text(FitText(value, "ZC_AR_Card", w - S(32)), "ZC_AR_Card", x + S(16), y + S(36), col_text)
 end
@@ -349,6 +344,7 @@ end
 local function SectionTitle(x, y, w, title)
     Text(title, "ZC_AR_Label", x, y, col_label)
     Box(x, y + S(24), w, 1, col_line)
+    Box(x, y + S(23), S(26), 3, col_signal)
 end
 
 local function Squares(x, y, sev)
@@ -356,35 +352,11 @@ local function Squares(x, y, sev)
     for i = 1, 5 do
         local sx = x + (i - 1) * (size + gap)
         if i <= sev then
-            Box(sx, y, size, size, col_white)
+            Box(sx, y, size, size, col_signal)
         else
             Outline(sx, y, size, size, col_box_dim)
         end
     end
-end
-
--- ---------------------------------------------------------------------------
--- Edge overlay: the low-oxygen shader, clipped to the dock
--- ---------------------------------------------------------------------------
-local function DrawEdgeOverlay(panel, w, h)
-    if not cvOverlay:GetBool() or noiseMat:IsError() then return end
-
-    local mul = (cvReduce and cvReduce:GetBool()) and 0.5 or 1
-    local o2 = OVERLAY_O2
-
-    local x, y = panel:LocalToScreen(0, 0)
-    render.UpdateScreenEffectTexture()
-
-    noiseMat:SetFloat("$c0_y", 1 - o2 / 200)
-    noiseMat:SetFloat("$c0_z", 1)
-    noiseMat:SetFloat("$c1_x", math.Clamp(o2 / 200, 0, 2) * mul)
-    noiseMat:SetFloat("$c1_y", o2 * 0.05 * mul)
-    noiseMat:SetFloat("$c2_x", RealTime() + 10000)
-
-    -- drawn as a textured rect so the menu's own clipping keeps it inside the dock (same as hg.DrawBlur)
-    surface.SetMaterial(noiseMat)
-    surface.SetDrawColor(255, 255, 255, 255)
-    surface.DrawTexturedRect(-x, -y, ScrW(), ScrH())
 end
 
 -- ---------------------------------------------------------------------------
@@ -439,11 +411,12 @@ local function DrawReport(w, h, report, panel)
     local tilt = cvTilt:GetBool()
     if tilt then cam.PushModelMatrix(m, true) end
     Outline(sx, sy, stampW, stampH, col_stamp_line, S(3))
-    Outline(sx + S(7), sy + S(7), stampW - S(14), stampH - S(14), col_box_dim, 1)
+    Outline(sx + S(7), sy + S(7), stampW - S(14), stampH - S(14), col_stamp_inner, 1)
     Text("DECEASED", "ZC_AR_Stamp", sx + stampW / 2, sy + stampH / 2, col_stamp, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
     if tilt then cam.PopModelMatrix() end
 
     Box(0, S(132), w, 1, col_line)
+    Box(0, S(131), S(120), 3, col_signal) -- a short red slice on the rule, like the logo
 
     -- ---- figure column ----
     local leftW = S(380)
@@ -464,6 +437,7 @@ local function DrawReport(w, h, report, panel)
     local boxY, boxH = bodyTop, h - bodyTop - S(140)
     Box(0, boxY, leftW, boxH, col_figbox)
     Outline(0, boxY, leftW, boxH, col_figline)
+    Box(0, boxY, S(70), 3, col_signal)
     Text("[ CHARACTER VISUAL ]", "ZC_AR_Label", leftW / 2, boxY + S(12), col_dim, TEXT_ALIGN_CENTER)
     DrawFigure(0, boxY + S(60), leftW, boxH - S(130), report, sevByZone, lostSet)
     Text("FRONT", "ZC_AR_Label", S(14), boxY + boxH - S(26), col_dim)
@@ -475,7 +449,14 @@ local function DrawReport(w, h, report, panel)
     local rw = w - rx
 
     -- cause of death
-    Box(rx, bodyTop, rw, S(104), col_cause)
+    draw.NoTexture()
+    surface.SetDrawColor(col_signal)
+    Poly({
+        {x = rx, y = bodyTop},
+        {x = rx + rw - S(14), y = bodyTop},
+        {x = rx + rw, y = bodyTop + S(104)},
+        {x = rx, y = bodyTop + S(104)},
+    })
     Text("CAUSE OF DEATH", "ZC_AR_Label", rx + S(20), bodyTop + S(12), col_ink_label)
     Text(FitText(string.upper(report.cause or "Unknown"), "ZC_AR_Cause", rw - S(40)), "ZC_AR_Cause", rx + S(20), bodyTop + S(32), col_ink)
     Text(FitText(report.detail or "", "ZC_AR_Small", rw - S(40)), "ZC_AR_Small", rx + S(20), bodyTop + S(78), col_ink_dim)
@@ -518,7 +499,7 @@ local function DrawReport(w, h, report, panel)
     for i, f in ipairs(findings) do
         if i > rows then break end
         local ry = rowY + (i - 1) * S(30)
-        Box(rx, ry, S(24), S(24), col_white)
+        Box(rx, ry, S(24), S(24), col_paper)
         Text(tostring(f.n or i), "ZC_AR_Num", rx + S(12), ry + S(12), col_ink, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
         Text(FitText(f.label, "ZC_AR_Text", rw - S(300)), "ZC_AR_Text", rx + S(38), ry + S(2), col_text)
         Text(ZONE_LABELS[f.zone] or f.zone or "", "ZC_AR_Small", rx + rw - S(150), ry + S(4), col_dim, TEXT_ALIGN_RIGHT)
@@ -536,7 +517,7 @@ local function DrawReport(w, h, report, panel)
     surface.SetFont("ZC_AR_Label")
     local lw = math.min(colW, surface.GetTextSize(lostText) + S(26))
     Box(rx, ty, lw, S(30), col_card)
-    Outline(rx, ty, lw, S(30), col_figline)
+    Outline(rx, ty, lw, S(30), (#(report.lost or {}) > 0) and col_signal_dim or col_figline)
     Text(FitText(lostText, "ZC_AR_Label", colW - S(20)), "ZC_AR_Label", rx + S(13), ty + S(15), col_text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     Text("Hits taken: " .. tostring(report.hits or 0), "ZC_AR_Small", rx, ty + S(44), col_dim)
     if hasDisloc then
@@ -546,7 +527,7 @@ local function DrawReport(w, h, report, panel)
     local tx = rx + colW + S(30)
     SectionTitle(tx, ly, colW, "LAST THOUGHT")
     local words = report.words and ("\"" .. report.words .. "\"") or "(said nothing)"
-    Box(tx, ly + S(38), S(3), S(30), col_white)
+    Box(tx, ly + S(38), S(3), S(30), col_signal)
     Text(FitText(words, "ZC_AR_Quote", colW - S(20)), "ZC_AR_Quote", tx + S(16), ly + S(53), report.words and col_text or col_dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
     -- observations: short bullet points about what the injuries say happened
@@ -566,7 +547,7 @@ local function DrawReport(w, h, report, panel)
         for _, note in ipairs(notes) do
             local lines = WrapText(note, "ZC_AR_Text", rw - S(32) - S(22))
             if used + #lines > maxLines then break end
-            Box(rx + S(16), textY + used * lineH + S(8), S(6), S(6), col_white)
+            Box(rx + S(16), textY + used * lineH + S(8), S(6), S(6), col_signal)
             for i, l in ipairs(lines) do
                 Text(l, "ZC_AR_Text", rx + S(16) + S(22), textY + (used + i - 1) * lineH, col_text)
             end
@@ -590,7 +571,7 @@ local function DrawReport(w, h, report, panel)
     for i, e in ipairs(tl) do
         local frac = math.Clamp(((e.dt or 0) - first) / span, 0, 1)
         local ex = math.floor(lineX + lineW * frac)
-        Box(ex - 1, lineY - S(8), 2, S(16), col_white)
+        Box(ex - 1, lineY - S(8), 2, S(16), col_signal)
 
         local label = string.upper(e.text or "")
         surface.SetFont("ZC_AR_Label")
@@ -626,23 +607,6 @@ function hg.DrawAutopsyReport(ParentPanel)
             return
         end
         DrawReport(w, h, report, self)
-    end
-
-    -- moving grain and darkened edges over the whole dock, behind nothing clickable
-    local dock = ParentPanel:GetParent()
-    if IsValid(dock) then
-        local overlay = vgui.Create("DPanel", dock)
-        overlay:SetPos(0, 0)
-        overlay:SetSize(dock:GetSize())
-        overlay:SetMouseInputEnabled(false)
-        overlay:SetKeyboardInputEnabled(false)
-        overlay:SetZPos(100)
-        overlay.Paint = function(self, w, h)
-            DrawEdgeOverlay(self, w, h)
-        end
-        overlay.Think = function(self)
-            if not IsValid(dock) then self:Remove() end
-        end
     end
 end
 
