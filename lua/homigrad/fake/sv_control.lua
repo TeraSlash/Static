@@ -672,7 +672,7 @@ hook.Add("Think", "Fake", function()
 
 		if (org.lightstun < curTime) and (tracehuy.Hit or ply.FakeRagdoll ~= ragdoll) and org.spine1 < hg.organism.fake_spine1 and org.canmove and ((ply.lastFake and (ply.lastFake) > curTime) or ply.FakeRagdoll ~= ragdoll) and !ply.jumpedfake then
 			local power = 1
-			inmove = true
+			inmove = true ragdoll.hgDriven = curTime
 			
 			local ragbonecount = ragdoll:GetPhysicsObjectCount()
 			for i = 0, ragbonecount - 1 do
@@ -825,7 +825,7 @@ hook.Add("Think", "Fake", function()
 			end
 
 			if fallCoverActive then
-				inmove = true
+				inmove = true ragdoll.hgDriven = curTime
 				if IsValid(ragdoll.ConsLH) then ragdoll.ConsLH:Remove() ragdoll.ConsLH = nil end
 				if IsValid(ragdoll.ConsRH) then ragdoll.ConsRH:Remove() ragdoll.ConsRH = nil end
 
@@ -889,7 +889,7 @@ hook.Add("Think", "Fake", function()
 		setManualWoundHold(ply, org, manualHoldWound, holdWound, manualHoldHands, manualUseRight, holdWoundArterial)
 
 		if org.alive and IsValid(spine) and ragdoll.otrubCollapseStart and (curTime - ragdoll.otrubCollapseStart) < 1.5 then
-			inmove = true
+			inmove = true ragdoll.hgDriven = curTime
 
 			local t = (curTime - ragdoll.otrubCollapseStart) / 1.5
 			local strength = 1 - t
@@ -959,7 +959,7 @@ hook.Add("Think", "Fake", function()
 				fakeKickActive = false
 			else
 				fakeKickActive = true
-				inmove = true
+				inmove = true ragdoll.hgDriven = curTime
 
 				local duration = fakeKick.finish - fakeKick.start
 				local phase = math.Clamp((time - fakeKick.start) / duration, 0, 1)
