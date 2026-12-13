@@ -202,14 +202,33 @@ local function pickPhrase(owner, pool)
 	return choices[math.random(#choices)]
 end
 
-function hg.organism.StartSelfHarm(owner)
+-- manual = the "selfharm" command: no timer, no wave, no warning text - the blade is simply held at the arm until you click
+function hg.organism.StartSelfHarm(owner, manual)
 	if not IsValid(owner) or not owner:IsPlayer() then return end
 
 	local org = owner.organism
 	if not org or not org.alive or owner.selfharming then return end
-	if hasStrongAdrenaline(org) then return end
 	if owner.suiciding or owner.remUrgeEnd then return end
-	if (owner.remUrgeCooldown or 0) > CurTime() then return end
+	if not manual then
+		if hasStrongAdrenaline(org) then return end
+		if (owner.remUrgeCooldown or 0) > CurTime() then return end
+	end
+
+	if manual then
+		owner.selfharming = true
+		owner.selfharmManual = true
+		org.selfharmUntil = CurTime() + 1e9
+		org.selfharmPendingUntil = nil
+		org.selfharmNextWave = nil
+		org.selfharmWaveStart = nil
+		org.selfharmWaveEnd = nil
+		org.selfharmNextCut = nil
+		org.selfharmPresses = 0
+		owner:SetNWFloat("rem_selfharm_pending", 0)
+		owner:SetNWFloat("rem_selfharm_wave_end", 0)
+		owner:SetNWBool("selfharming", true)
+		return
+	end
 
 	owner.selfharming = true
 	local dur = math.Rand(selfharm_duration_min, selfharm_duration_max)
@@ -232,6 +251,8 @@ end
 function hg.organism.EndSelfHarm(owner, finished)
 	if not IsValid(owner) then return end
 
+	local wasManual = owner.selfharmManual
+	owner.selfharmManual = nil
 	owner.selfharming = false
 	owner:SetNWBool("selfharming", false)
 
@@ -249,9 +270,11 @@ function hg.organism.EndSelfHarm(owner, finished)
 			owner:SetNWFloat("rem_selfharm_pending", 0)
 		end
 
-		local cooldown = CurTime() + math.Rand(15, 25)
-		org.selfharmNextRoll = cooldown
-		owner.remUrgeCooldown = math.max(owner.remUrgeCooldown or 0, cooldown)
+		if not wasManual then
+			local cooldown = CurTime() + math.Rand(15, 25)
+			org.selfharmNextRoll = cooldown
+			owner.remUrgeCooldown = math.max(owner.remUrgeCooldown or 0, cooldown)
+		end
 		org.selfharmNextWave = nil
 		org.selfharmWaveEnd = nil
 		org.selfharmWaveStart = nil
@@ -326,7 +349,7 @@ end
 local function updateSelfHarm(owner, org)
 	updateSelfHarmCutTick(owner, org)
 
-	if (org.selfharmUntil or 0) < CurTime() then
+	if not owner.selfharmManual and (org.selfharmUntil or 0) < CurTime() then
 		hg.organism.EndSelfHarm(owner, true)
 		return
 	end
@@ -588,7 +611,9 @@ module[2] = function(owner, org, timeValue)
 				end
 			end
 
-			if (owner.selfharming or owner.suiciding or owner.remUrgeEnd) and (org.depressionNextMinigamePhrase or 0) < CurTime() then
+			local quietManual = owner.selfharmManual or owner:GetNWBool("StaticInstantSuicide", false)
+
+			if not quietManual and (owner.selfharming or owner.suiciding or owner.remUrgeEnd) and (org.depressionNextMinigamePhrase or 0) < CurTime() then
 				org.depressionNextMinigamePhrase = CurTime() + math.Rand(depression_minigame_phrase_interval_min, depression_minigame_phrase_interval_max)
 				owner:Notify(depression_minigame_phrases[math.random(#depression_minigame_phrases)], 3, "depression_minigame", 0)
 			elseif not owner.selfharming and not owner.suiciding and not owner.remUrgeEnd then
@@ -616,16 +641,17 @@ end
 
 concommand.Add("selfharm", function(ply)
 	if not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return end
-	if not ply.organism or ply.selfharming or ply.suiciding or ply.remUrgeEnd then return end
-	if (ply.remUrgeCooldown or 0) > CurTime() then return end
-	if ply.organism and (ply.organism.depression or 0) < 0.5 then
-		if ply:GetInfoNum("hg_newthoughts", 0) > 0 then
-			ply:Thought("You shouldnt do this.", 6, "depression_block_selfharm", 0)
-		else
-			ply:Notify("I shouldnt do this", 6, "depression_block_selfharm", 0)
-		end
+	if not ply.organism then return end
+
+	-- running it again lowers the blade
+	if ply.selfharming then
+		if ply.selfharmManual then hg.organism.EndSelfHarm(ply) end
 		return
 	end
+
+	if ply.suiciding or ply.remUrgeEnd then return end
+	if (ply.selfharmCmdNext or 0) > CurTime() then return end
+	ply.selfharmCmdNext = CurTime() + 0.5
 
 	if not hasSelfHarmWeapon(ply) then
 		if not autoEquipSelfHarmWeapon(ply) then
@@ -634,7 +660,7 @@ concommand.Add("selfharm", function(ply)
 		end
 	end
 
-	hg.organism.StartSelfHarm(ply)
+	hg.organism.StartSelfHarm(ply, true)
 end)
 
 net.Receive("rem_selfharm_press", function(_, ply)
