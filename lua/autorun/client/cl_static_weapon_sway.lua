@@ -164,16 +164,16 @@ end
 
 local NEW_AMP_HIP = 0.35       -- degrees of passive drift at the hip
 local NEW_AMP_ADS = 0.9        -- ... while aiming down sights
-local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.55, 0.35   -- how much of a camera turn the gun stays behind (degrees per degree)
-local LAG_MAX_HIP, LAG_MAX_ADS = 9, 3.5         -- the most it can trail (degrees)
-local LAG_W_HIP, LAG_W_ADS, LAG_Z = 9, 11, 0.7  -- how fast it catches up / how much it overshoots
+local LAG_GAIN_HIP, LAG_GAIN_ADS = 0.8, 0.6   -- how much of a camera turn the gun stays behind (degrees per degree)
+local LAG_MAX_HIP, LAG_MAX_ADS = 12, 5         -- the most it can trail (degrees)
+local LAG_W_HIP, LAG_W_ADS, LAG_Z = 8, 9.5, 0.62  -- how fast it catches up / how much it overshoots
 local KICK_W, KICK_Z = 20, 0.5                  -- how snappy a shot's kick is / how much it bounces
 local KICK_PITCH, KICK_ROLL, KICK_YAW, KICK_BACK, KICK_UP = 3.4, 2.4, 0.8, 0.9, 0.45  -- size of one hip shot (degrees / units)
 local KICK_ADS_MUL = 0.5                         -- ... while aiming down sights
 local KICK_PISTOL_MUL = 1.5                      -- pistols kick harder
 local KICK_PITCH_MAX, KICK_ROLL_MAX, KICK_BACK_MAX, KICK_UP_MAX = 10, 8, 3, 1.5
 local KICK_IMPULSE = 1 / 0.48                     -- spring speed that gives a shot its full size
-local NEW_POS_MUL = 0.2
+local NEW_POS_MUL = 0.3
 
 local ns = {
     amp = 0, lastTime = 0,
