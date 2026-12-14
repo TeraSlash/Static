@@ -764,11 +764,25 @@ local IsValid = IsValid
 		return hg.eyeTrace(ply, dist, ent, aim_vector, pos)
 	end
 
+	-- the neck bone only depends on the model, so it is looked up once per model
+	-- (only a found bone is remembered: a model that is still loading may report none for a moment)
+	local neckBoneCache = {}
+
 	function hg.eye(ply, dist, ent, aimvec, startpos)
 		if !ply:IsPlayer() then return false end
 		local fakeCam = false//IsValid(ent) and ent != ply
 		local ent = (IsValid(ent) and ent) or (IsValid(ply.FakeRagdoll) and ply.FakeRagdoll) or ply
-		local bon = ent:LookupBone("ValveBiped.Bip01_Neck1")
+		local bon
+		local entModel = ent:GetModel()
+		if entModel then
+			bon = neckBoneCache[entModel]
+			if not bon then
+				bon = ent:LookupBone("ValveBiped.Bip01_Neck1")
+				if bon then neckBoneCache[entModel] = bon end
+			end
+		else
+			bon = ent:LookupBone("ValveBiped.Bip01_Neck1")
+		end
 		if not bon then return end
 		if not IsValid(ply) then return end
 		if not ply.GetAimVector then return end
@@ -808,12 +822,13 @@ local IsValid = IsValid
 		local eyeAng = aim_vector:Angle()
 		eyeAng.r = isangle(aimvec) and aimvec.r or ply:EyeAngles().r
 
-		local eyeang2 = aim_vector:Angle()
-		--eyeang2.p = 0
-		eyeang2.r = isangle(aimvec) and aimvec.r or ply:EyeAngles().r
-
+		--local eyeang2 = aim_vector:Angle() (was only used by the commented-out line below)
 		//local pos = startpos or headm:GetTranslation() + (fakeCam and (headm:GetAngles():Forward() * 5 + headm:GetAngles():Up() * 0 + headm:GetAngles():Right() * 6) or (eyeAng:Up() * 1 + eyeang2:Forward() * 4))
-		local pos = startpos or headm:GetTranslation() + (fakeCam and (headm:GetAngles():Forward() * 2 + headm:GetAngles():Up() * -2 + headm:GetAngles():Right() * 3) or (eyeAng:Up() * 2 + headm:GetAngles():Right() * 4 + headm:GetAngles():Up() * 0  + headm:GetAngles():Forward() * (4 + (ply.PlayerClassName == "Combine" and 4 or 0))))
+		local pos = startpos
+		if not pos then
+			local headAng = headm:GetAngles()
+			pos = headm:GetTranslation() + (fakeCam and (headAng:Forward() * 2 + headAng:Up() * -2 + headAng:Right() * 3) or (eyeAng:Up() * 2 + headAng:Right() * 4 + headAng:Up() * 0  + headAng:Forward() * (4 + (ply.PlayerClassName == "Combine" and 4 or 0))))
+		end
 
 		local trace = hg.hullCheck(ply:EyePos() - vector_up * 10, pos, ply)
 

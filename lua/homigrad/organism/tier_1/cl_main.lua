@@ -905,6 +905,8 @@ end
 
 local hg_heartbeat_volume = ConVarExists("hg_heartbeat_volume") and GetConVar("hg_heartbeat_volume") or CreateClientConVar("hg_heartbeat_volume", 1, true, nil, "heartbeat loudness", 0, 4)
 
+local torsoBoneCache = {}
+
 hook.Add("Player-Ragdoll think", "organism-think-client-blood", function(ply, ent, time)
 	--local ent = IsValid(ply.FakeRagdoll) and ply.FakeRagdoll or ply
 	--print(ply,ent,ply.organism.owner,ply.new_organism.owner)
@@ -925,7 +927,18 @@ hook.Add("Player-Ragdoll think", "organism-think-client-blood", function(ply, en
 		local speed = math.Clamp(org.heartbeat / 60, 1, 3.3) * 0.5 * (org.o2[1] < 8 and 0 or 1)
 		org.pulsethink = org.pulsethink + (org.heartbeat > 1 and 1 or 0) * (org.holdingbreath and 0 or 1) * FrameTime() * 5.6 * (speed) * (org.lungsfunction and 1 or 0) * ((org.alive and !ent.headexploded) and 1 or 0)
 		
-		local torso = ent:LookupBone("ValveBiped.Bip01_Spine2")
+		-- (looked up once per model, only a found bone is remembered)
+		local torso
+		local entModel = ent:GetModel()
+		if entModel then
+			torso = torsoBoneCache[entModel]
+			if not torso then
+				torso = ent:LookupBone("ValveBiped.Bip01_Spine2")
+				if torso then torsoBoneCache[entModel] = torso end
+			end
+		else
+			torso = ent:LookupBone("ValveBiped.Bip01_Spine2")
+		end
 		--local chest = ent:LookupBone("ValveBiped.Bip01_Spine1")
 		
 		if torso then
