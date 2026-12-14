@@ -96,17 +96,40 @@ local function SetMotion(ent, enabled)
 	end
 end
 
+local pinned = setmetatable({}, { __mode = "k" }) -- [ragdoll] = { veh = vehicle, lpos = { [bone] = vector }, lang = { [bone] = angle } }
+
 local function Freeze(ent, veh)
 	if not IsValid(ent) or not IsValid(veh) or frozen[ent] then return end
 
-	local pos, ang = ent:GetPos(), ent:GetAngles()
-	local lpos, lang = veh:WorldToLocal(pos), veh:WorldToLocalAngles(ang)
+	if ent:GetClass() == "prop_ragdoll" then
+		-- a ragdoll's bones do not follow a parent (it just hangs in the air while the vehicle drives off), so every bone
+		-- is remembered relative to the vehicle and put back in place each tick (see the Think hook further down)
+		local data = { veh = veh, lpos = {}, lang = {} }
+		local bones = 0
 
-	SetMotion(ent, false)
+		for i = 0, ent:GetPhysicsObjectCount() - 1 do
+			local phys = ent:GetPhysicsObjectNum(i)
+			if IsValid(phys) then
+				data.lpos[i] = veh:WorldToLocal(phys:GetPos())
+				data.lang[i] = veh:WorldToLocalAngles(phys:GetAngles())
+				bones = bones + 1
+			end
+		end
 
-	ent:SetParent(veh)
-	ent:SetLocalPos(lpos)
-	ent:SetLocalAngles(lang)
+		if bones == 0 then return end
+
+		SetMotion(ent, false)
+		pinned[ent] = data
+	else
+		local pos, ang = ent:GetPos(), ent:GetAngles()
+		local lpos, lang = veh:WorldToLocal(pos), veh:WorldToLocalAngles(ang)
+
+		SetMotion(ent, false)
+
+		ent:SetParent(veh)
+		ent:SetLocalPos(lpos)
+		ent:SetLocalAngles(lang)
+	end
 
 	ent.hgVehFrozen = veh
 	frozen[ent] = veh
@@ -134,11 +157,16 @@ function hg.ReleaseVehicleItem(ent, vehicleGone)
 	ent.hgVehFrozen = nil
 	pending[ent] = nil
 
-	local pos, ang = ent:GetPos(), ent:GetAngles()
+	if pinned[ent] then
+		-- (a ragdoll was never parented, its bones are simply let go where they are)
+		pinned[ent] = nil
+	else
+		local pos, ang = ent:GetPos(), ent:GetAngles()
 
-	ent:SetParent(NULL)
-	ent:SetPos(pos)
-	ent:SetAngles(ang)
+		ent:SetParent(NULL)
+		ent:SetPos(pos)
+		ent:SetAngles(ang)
+	end
 
 	SetMotion(ent, true)
 
@@ -160,6 +188,31 @@ function hg.ReleaseVehicleItem(ent, vehicleGone)
 	-- do not instantly re-freeze while it is being picked up
 	ent.hgVehNoFreezeUntil = CurTime() + 2
 end
+
+-- keeps frozen ragdolls with their vehicle
+hook.Add("Think", "HG_VehicleCargo_PinRagdolls", function()
+	if next(pinned) == nil then return end
+
+	for ent, data in pairs(pinned) do
+		local veh = data.veh
+
+		if not IsValid(ent) then
+			pinned[ent] = nil
+		elseif not IsValid(veh) then
+			hg.ReleaseVehicleItem(ent, true)
+		else
+			local lang = data.lang
+
+			for i, lpos in pairs(data.lpos) do
+				local phys = ent:GetPhysicsObjectNum(i)
+				if IsValid(phys) then
+					phys:SetPos(veh:LocalToWorld(lpos), true)
+					phys:SetAngles(veh:LocalToWorldAngles(lang[i]))
+				end
+			end
+		end
+	end
+end)
 
 local function Release(ent)
 	if IsValid(ent) and ent.hgVehFrozen then
