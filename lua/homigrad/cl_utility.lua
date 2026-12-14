@@ -584,56 +584,92 @@ players : 1 humans, 0 bots (20 max)
 	local util_DistanceToLine = util.DistanceToLine
 	local table_Add = table.Add
 
+	local scratchVec = Vector()
+	local scratchEnd = Vector()
+
 	hook.Add("Think", "CanBeSeenOrNot", function()
 		--if checkcd > CurTime() then return end
 		--checkcd = CurTime() + 1
 		local entities = ents_FindByClass("prop_ragdoll")
 		table_Add(entities, player_GetAll())
 
-		local orgents = {}
+		local count = #entities
 		for ent in pairs(hg.organism_ents) do
 			if !IsValid(ent) then hg.organism_ents[ent] = nil continue end
 
-			table.insert(entities, ent)
+			count = count + 1
+			entities[count] = ent
 		end
 
-		hg.seenents = {}
-		hg.seenents2 = {}
+		local seenents = {}
+		local seenents2 = {}
+		hg.seenents = seenents
+		hg.seenents2 = seenents2
 
 		if g_VR and g_VR.active then return end
+		if !IsValid(lply) then return end
 
 		local view = render_GetViewSetup()
 		local origin = view.origin
 		local angles = view.angles
 
-		for i = 1, #entities do
+		-- everything below is identical for every entity, so it is worked out once per frame
+		local forward = angles:Forward()
+		scratchEnd:Set(forward)
+		scratchEnd:Mul(9999)
+		scratchEnd:Add(origin)
+		local cosFov = math_cos(math_rad(hg_fov:GetInt()))
+
+		local lplyAlive = lply:Alive()
+		local lplyFake = lply.FakeRagdoll
+		local lplySpect = (not lplyAlive) and lply:GetNWEntity("spect") or nil
+
+		local n1, n2 = 0, 0
+
+		for i = 1, count do
 			v = entities[i]
-			if v.shouldTransmit then
-				hg.seenents2[#hg.seenents2 + 1] = v
+			local transmit = v.shouldTransmit
+			if transmit then
+				n2 = n2 + 1
+				seenents2[n2] = v
 			end
 
-			local nochange = (v == lply.FakeRagdoll) or (lply:Alive() and v == lply) or (not lply:Alive() and v == lply:GetNWEntity("spect"))
+			local nochange = (v == lplyFake) or (lplyAlive and v == lply) or (not lplyAlive and v == lplySpect)
 
 			if nochange then
 				v.NotSeen = false
-				hg.seenents[#hg.seenents + 1] = v
+				n1 = n1 + 1
+				seenents[n1] = v
 				continue
 			end
 
-			local min,max = v:GetModelBounds()
-			local len = (max - min):Length()
-			local vPos = v:GetPos()
-			local _, point, _ = util_DistanceToLine(origin, origin + angles:Forward() * 9999, vPos)
-			local vSize = (point - vPos):GetNormalized() * len
-			local diff = (vPos + vSize - origin):GetNormalized()
+			-- an entity that is not transmitted is never seen, no need to work out where it is
+			local seen = false
+			if transmit then
+				local min, max = v:GetModelBounds()
+				local len = max:Distance(min)
+				local vPos = v:GetPos()
+				local _, point, _ = util_DistanceToLine(origin, scratchEnd, vPos)
 
-			if !v.shouldTransmit or (angles:Forward():Dot(diff) <= math_cos(math_rad(hg_fov:GetInt()))) then
-				if not nochange then v.NotSeen = true end
+				scratchVec:Set(point)
+				scratchVec:Sub(vPos)
+				scratchVec:Normalize()
+				scratchVec:Mul(len)
+				scratchVec:Add(vPos)
+				scratchVec:Sub(origin)
+				scratchVec:Normalize()
+
+				seen = not (forward:Dot(scratchVec) <= cosFov)
+			end
+
+			if not seen then
+				v.NotSeen = true
 				if v == lply then LocalPlayerSeen = false end
 			else
-				if not nochange then v.NotSeen = false end
+				v.NotSeen = false
 				if v == lply then LocalPlayerSeen = true end
-				hg.seenents[#hg.seenents + 1] = v
+				n1 = n1 + 1
+				seenents[n1] = v
 			end
 		end
 	end)

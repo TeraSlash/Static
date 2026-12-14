@@ -1097,6 +1097,9 @@ end
 	--CopyRight("ЖДИ ДОКС ЖДИ СВАТ","HomigradFontBig",ScrW()/2 +(math.cos(CurTime()*1)*15*i),ScrH()/2+(math.sin(CurTime()*1)*55*i)+15,Color(255,255,255),math.cos(CurTime()*1)*1,2+math.sin(CurTime()*1)*0.5)
 --end)
 
+local identifierOutlineLight = Color(100,100,100)
+local identifierOutlineDark = Color(0,0,0)
+
 hook.Add("HUDPaint","Identifier",function()
 	if lply.organism and lply.organism.otrub then return end
 	if !lply:Alive() then return end
@@ -1106,19 +1109,21 @@ hook.Add("HUDPaint","Identifier",function()
 	
 	if not trace then return end
 
-	local Size = math.max(math.min(1 - trace.Fraction, 1), 0.1)
-	local x, y = trace.HitPos:ToScreen().x, trace.HitPos:ToScreen().y
-
 	if trace.Hit and (trace.Entity:IsRagdoll() or trace.Entity:IsPlayer()) then
 		if trace.Entity.PlayerClassName == "sc_infiltrator" then return end
 		if trace.Entity:GetNetVar("disappearance", nil) then return end
+
+		-- the name is only drawn when looking at a player or ragdoll, so only work out the screen position then
+		local Size = math.max(math.min(1 - trace.Fraction, 1), 0.1)
+		local screenpos = trace.HitPos:ToScreen()
+		local x, y = screenpos.x, screenpos.y
 
 		draw.NoTexture()
 
 		local col = trace.Entity:GetPlayerColor():ToColor()
 		col.a = 255 * Size * 1.5
 
-		local coloutline = (col.r < 50 and col.g < 50 and col.b < 50) and Color(100,100,100) or Color(0,0,0)
+		local coloutline = (col.r < 50 and col.g < 50 and col.b < 50) and identifierOutlineLight or identifierOutlineDark
 		coloutline.a = 255 * Size * 1
 
 		draw.DrawText(trace.Entity:GetPlayerName() or "", "HomigradFontLarge", x + 1, y + 31, coloutline, TEXT_ALIGN_CENTER)
@@ -1182,12 +1187,9 @@ function hg.BasicHudHint(ent, trace)
 	end
 end
 
-local leg = Material("zbattle/medical/broken_bone.png", "")
-
-local white = Color(255, 255, 255, 255)
-local bkg = Color(43, 30, 30)
-hook.Add("HUDPaint","afflictionlist",function()
-	--[[if lply.organism and lply.organism.otrub then return end
+-- the "afflictionlist" HUDPaint hook was disabled (its whole body was commented out), so it no longer runs an empty function every frame
+--[[hook.Add("HUDPaint","afflictionlist",function()
+	if lply.organism and lply.organism.otrub then return end
 	if !lply:Alive() then return end
 	
 	local org = lply.organism
@@ -1209,8 +1211,8 @@ hook.Add("HUDPaint","afflictionlist",function()
 			surface.SetDrawColor(white)
 			surface.DrawTexturedRect(scrpos.x - w / 2, scrpos.y - h / 2, w, h)
 		end
-	end--]]
-end)
+	end
+end)--]]
 
 -- Now playable :steamhappy:
 -- No. fuc kyouy

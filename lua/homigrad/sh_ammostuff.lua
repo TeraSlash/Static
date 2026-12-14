@@ -3840,16 +3840,47 @@ if SERVER then
         end
         local count = #list
         if count < 2 then return end
-        for i = 1, count - 1 do
-            local a = list[i]
-            if IsValid(a) and not a.HGAmmo_Merging then
-                local aPos = a:GetPos()
-                local aIndex = a:EntIndex()
-                for j = i + 1, count do
-                    local b = list[j]
-                    if IsValid(b) and not b.HGAmmo_Merging then
-                        if a:GetClass() == b:GetClass() and a.AmmoType == b.AmmoType then
-                            if aPos:DistToSqr(b:GetPos()) <= HGAmmo_MergeDistSqr then
+
+        -- only boxes of the same class and ammo type can ever merge, so compare within those groups
+        -- instead of every box against every other box (the order inside a group is the same as before)
+        local groups = {}
+        local groupList = {}
+        for i = 1, count do
+            local e = list[i]
+            local class = e:GetClass()
+            local byType = groups[class]
+            if not byType then
+                byType = {}
+                groups[class] = byType
+            end
+            local group = byType[e.AmmoType]
+            if not group then
+                group = {}
+                byType[e.AmmoType] = group
+                groupList[#groupList + 1] = group
+            end
+            group[#group + 1] = e
+        end
+
+        for g = 1, #groupList do
+            local group = groupList[g]
+            local groupCount = #group
+            if groupCount < 2 then continue end
+
+            local positions = {}
+            for i = 1, groupCount do
+                positions[i] = group[i]:GetPos()
+            end
+
+            for i = 1, groupCount - 1 do
+                local a = group[i]
+                if IsValid(a) and not a.HGAmmo_Merging then
+                    local aPos = positions[i]
+                    local aIndex = a:EntIndex()
+                    for j = i + 1, groupCount do
+                        local b = group[j]
+                        if IsValid(b) and not b.HGAmmo_Merging then
+                            if aPos:DistToSqr(positions[j]) <= HGAmmo_MergeDistSqr then
                                 if aIndex < b:EntIndex() then
                                     HGAmmo_DoMerge(a, b)
                                 else
