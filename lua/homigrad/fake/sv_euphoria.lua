@@ -46,6 +46,15 @@ local function Enabled()
 end
 
 local function GetPhys(rag, index)
+	-- (ragdolls that bring their own bone list, like the downed NPCs of sv_npc_fake.lua)
+	local own = rag.euPhys
+	if own then
+		local phys = own[index]
+		if IsValid(phys) then return phys end
+
+		return
+	end
+
 	if not hg.realPhysNum then return end
 
 	local phys = rag:GetPhysicsObjectNum(hg.realPhysNum(rag, index) or 0)
@@ -328,3 +337,13 @@ concommand.Add("hg_euphoria_status", function(ply)
 
 	if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, msg) else print(msg) end
 end)
+
+-- for other systems that want the same reflexes on a ragdoll they drive themselves (sv_npc_fake.lua: downed NPCs)
+hg.Euphoria = {
+	GetPhys = GetPhys,
+	Reach = Reach,
+	Flinch = Flinch,
+	DoFlinch = DoFlinch,
+	Brace = Brace,
+	SteadyHead = SteadyHead,
+}
