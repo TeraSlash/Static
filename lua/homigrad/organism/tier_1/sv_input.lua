@@ -342,7 +342,8 @@ function hg.organism.AmputateLimb(org, limb)
 
 	hook.Run("OnAmputateLimb", org, ent, limb)
 
-	if org.owner:IsNPC() then
+	-- (an NPC that reacts to its organism just loses the weapon with an arm, see sv_npc_behaviour.lua)
+	if org.owner:IsNPC() and not (org.noShock and (limb == "larm" or limb == "rarm")) then
 		org.shock = 100
 	end
 
@@ -573,6 +574,7 @@ local net, math, hg, IsValid = net, math, hg, IsValid
 local takeRagdollDamage
 hook.Add("EntityTakeDamage", "homigrad-damage", function(ent, dmgInfo)
 	if dmgInfo:IsDamageType(DMG_DISSOLVE) then return end
+	if ent.hgFakeKilling then return end -- (an NPC that is "killed" to turn into a ragdoll that gets up again, see sv_npc_fake.lua)
 
 	local attacker = dmgInfo:GetAttacker()
 	
@@ -1062,8 +1064,10 @@ hook.Add("EntityTakeDamage", "homigrad-damage", function(ent, dmgInfo)
 			
 			hg.AddForceRag(ply, bone, force * 0.5, 0.5)
 
-			if ply.AddForceRag[bone][2] and ply.AddForceRag[bone][2]:Length() > 4500 then //по-моему какие-то большие значения, не?
-				if ply.AddForceRag[bone][2]:Length() > 7000 then
+			-- (the force is kept on the ragdoll when the player has one, so ply.AddForceRag can be missing)
+			local addForce = ply.AddForceRag and ply.AddForceRag[bone]
+			if addForce and addForce[2] and addForce[2]:Length() > 4500 then //по-моему какие-то большие значения, не?
+				if addForce[2]:Length() > 7000 then
 					hg.StunPlayer(ply, 0.5)
 					hg.LightStunPlayer(ply, 2)
 				else

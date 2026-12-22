@@ -877,10 +877,13 @@ hook.Add("Org Think", "Main", function(owner, org, timeValue)
 	org.fake = org.needfake
 	
 	if org.needfake and owner:IsNPC() then
-		local dmgInfo = DamageInfo()
-		dmgInfo:SetDamage(10000)
-		dmgInfo:SetAttacker(owner)
-		owner:TakeDamageInfo(dmgInfo)
+		-- (an NPC falls like a player does; when it cannot - setting off, no ragdoll model ... - it dies like it always did)
+		if not (hg.NPCFake and hg.NPCFake.Down(owner)) then
+			local dmgInfo = DamageInfo()
+			dmgInfo:SetDamage(10000)
+			dmgInfo:SetAttacker(owner)
+			owner:TakeDamageInfo(dmgInfo)
+		end
 	end
 
 	if owner:IsPlayer() and org.bleed <= 0 and org.internalBleed <= 0 and (org.healthRegen or 0) < CurTime() then
@@ -1136,6 +1139,7 @@ hook.Add("PlayerDeath", "PanicAttackWitnessDeath", function(victim, inflictor, a
 end)
 
 hook.Add("OnNPCKilled", "PanicAttackWitnessNPCDeath", function(victim, attacker, inflictor)
+	if victim.hgFakeKilling then return end -- (just falling over, see sv_npc_fake.lua)
 	local realAttacker = resolve_panic_attacker(victim, attacker)
 	panic_witness_event(victim, realAttacker, 0.1, panicattack_death_radius)
 end)
