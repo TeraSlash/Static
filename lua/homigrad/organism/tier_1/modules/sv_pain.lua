@@ -37,7 +37,9 @@ local function getShockStage(score)
 end
 
 local function updateShock(owner, org, timeValue)
-	local score = getShockScore(org)
+	-- (NPCs that react to their organism, see sv_npc_behaviour.lua, have no shock coming from blood loss / pain;
+	-- a forced org.shock, like the one an amputated leg or an exploded head sets, still counts)
+	local score = org.noShock and 0 or getShockScore(org)
 	local total = math.max(score, org.shock or 0)
 	local stage = getShockStage(total)
 	local target = stage == 4 and 0.04 or stage == 3 and 0.2 or stage == 2 and 0.52 or stage == 1 and 0.78 or 1
