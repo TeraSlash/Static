@@ -510,6 +510,11 @@ end)
 --//
 
 function hg.StunPlayer(ply,time)
+	if IsValid(ply) and ply:IsNPC() then
+		-- (an NPC with an organism is stunned through it: it falls (sv_npc_fake.lua) and stays down until the stun is over)
+		if ply.organism then ply.organism.stun = CurTime() + (time or 1) end
+		return
+	end
 	if !IsValid(ply) or !ply:IsPlayer() then return end
 	if !IsValid(ply.FakeRagdoll) then hg.Fake(ply) end
 
@@ -517,6 +522,10 @@ function hg.StunPlayer(ply,time)
 end
 
 function hg.LightStunPlayer(ply,time)
+	if IsValid(ply) and ply:IsNPC() then
+		if ply.organism then ply.organism.lightstun = CurTime() + (time or 1) end
+		return
+	end
 	if !IsValid(ply) or !ply:IsPlayer() then return end
 	if !IsValid(ply.FakeRagdoll) then hg.Fake(ply,nil,true) end
 

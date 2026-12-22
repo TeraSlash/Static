@@ -48,14 +48,50 @@ local math_random, math_Rand = math.random, math.Rand
 		["npc_citizen"] = {"Refugee", Vector(255, 155, 0) / 255}
 	}
 
+	hg.NPCLootTable = lootNPCs
+
 	local hg_noorganismnpcs = CreateConVar("hg_noorganismnpcs", 0, FCVAR_ARCHIVE + FCVAR_REPLICATED + FCVAR_NOTIFY, "NPCs will NOT have organism system like the players", 0, 1)
+
+	--// Other humanoid NPCs of the base game that get an organism too (no loot, no armor)
+	local extendedNPCs = {
+		["npc_kleiner"] = true,
+		["npc_breen"] = true,
+		["npc_barney"] = true,
+		["npc_alyx"] = true,
+		["npc_eli"] = true,
+		["npc_magnusson"] = true,
+		["npc_mossman"] = true,
+		["npc_odessa"] = true,
+		["npc_monk"] = true,
+	}
+	local hg_npc_extended = CreateConVar("hg_npc_extended", 1, FCVAR_ARCHIVE + FCVAR_REPLICATED + FCVAR_NOTIFY, "Kleiner, Barney, Alyx and the other humanoid NPCs of the base game get an organism too", 0, 1)
+	local hg_npc_extra_classes = CreateConVar("hg_npc_extra_classes", "", FCVAR_ARCHIVE + FCVAR_NOTIFY, "More NPC classes (separated by spaces) that get an organism; they need the standard humanoid (ValveBiped) skeleton to be able to fall over")
+
+	local function IsExtendedNPC(class)
+		if hg_npc_extended:GetBool() and extendedNPCs[class] then return true end
+
+		local extra = hg_npc_extra_classes:GetString()
+		if extra ~= "" then
+			for word in string.gmatch(extra, "[^%s,]+") do
+				if word == class then return true end
+			end
+		end
+
+		return false
+	end
+
+	hg.IsExtendedNPC = IsExtendedNPC
+	--//
+
 	local trackedFallNPCs = {}
-	hook.Add("OnEntityCreated", "npcorg", function(ent)
+	-- (an NPC does not report itself as one yet while OnEntityCreated runs - ent:IsNPC() is false there - so it is looked at
+	-- a moment later, like the other NPC hooks do)
+	local function SetupNPCOrganism(ent)
 		if hg_noorganismnpcs:GetBool() then return end
-		if not IsValid(ent) then return end
+		if not IsValid(ent) or ent.organism then return end
 
 		local class = ent:GetClass()
-		if ent:IsNPC() and lootNPCs[class] then
+		if ent:IsNPC() and (lootNPCs[class] or IsExtendedNPC(class)) then
 			trackedFallNPCs[ent] = true
 			hg.organism.Add(ent)
 			hg.organism.Clear(ent.organism)
@@ -73,6 +109,85 @@ local math_random, math_Rand = math.random, math.Rand
 				end
 			end
 		end
+	end
+
+	hg.SetupNPCOrganism = SetupNPCOrganism
+
+	-- an NPC that got up after being knocked down is a new NPC: it takes over the organism of the body it was (sv_npc_fake.lua)
+	function hg.AdoptNPCOrganism(ent, oldOrg)
+		if not IsValid(ent) or not istable(oldOrg) then return false end
+
+		trackedFallNPCs[ent] = true
+
+		hg.organism.Add(ent)
+		table.Merge(ent.organism, oldOrg)
+
+		local org = ent.organism
+		org.owner = ent
+		org.alive = true
+		org.fakePlayer = true
+
+		local class = ent:GetClass()
+		if nameNPCs[class] then
+			ent:SetNWString("PlayerName", nameNPCs[class][1])
+			ent:SetNWVector("PlayerColor", nameNPCs[class][2])
+			ent.GetPlayerName = function()
+				return nameNPCs[class][1]
+			end
+		end
+
+		return true
+	end
+
+	hook.Add("OnEntityCreated", "npcorg", function(ent)
+		timer.Simple(0.1, function()
+			SetupNPCOrganism(ent)
+		end)
+	end)
+
+	-- safety net: whatever slipped past the hook above (a hook that failed, an NPC made by a script a different way ...) gets its
+	-- organism within a couple of seconds
+	timer.Create("npcorg_sweep", 2, 0, function()
+		if hg_noorganismnpcs:GetBool() then return end
+
+		for class in pairs(lootNPCs) do
+			for _, ent in ipairs(ents.FindByClass(class)) do
+				if not ent.organism then SetupNPCOrganism(ent) end
+			end
+		end
+
+		for class in pairs(extendedNPCs) do
+			if hg_npc_extended:GetBool() then
+				for _, ent in ipairs(ents.FindByClass(class)) do
+					if not ent.organism then SetupNPCOrganism(ent) end
+				end
+			end
+		end
+
+		local extra = hg_npc_extra_classes:GetString()
+		if extra ~= "" then
+			for word in string.gmatch(extra, "[^%s,]+") do
+				for _, ent in ipairs(ents.FindByClass(word)) do
+					if not ent.organism then SetupNPCOrganism(ent) end
+				end
+			end
+		end
+	end)
+
+	-- ... and an NPC that gets hurt without one gets it right then
+	hook.Add("EntityTakeDamage", "npcorg_ondamage", function(ent)
+		if IsValid(ent) and not ent.organism and ent:IsNPC() and (lootNPCs[ent:GetClass()] or IsExtendedNPC(ent:GetClass())) then
+			SetupNPCOrganism(ent)
+		end
+	end)
+
+	-- NPCs that were already on the map
+	hook.Add("InitPostEntity", "npcorg_existing", function()
+		timer.Simple(1, function()
+			for _, ent in ipairs(ents.GetAll()) do
+				SetupNPCOrganism(ent)
+			end
+		end)
 	end)
 
 	hook.Add("EntityRemoved", "npcorg_falltrack", function(ent)
@@ -86,11 +201,13 @@ local math_random, math_Rand = math.random, math.Rand
 	end)--]]
 
 	hook.Add("CreateEntityRagdoll", "npcloot", function(ent, rag)
+		if IsValid(ent) and ent.hgFakeKilling then return end -- (a body that gets up again, made by sv_npc_fake.lua)
+
 		local class = ent:GetClass()
 		local loot = lootNPCs[class]
 
 		rag:SetCollisionGroup(COLLISION_GROUP_WEAPON)
-		if IsValid(ent) and IsValid(rag) and ent:IsNPC() and loot then
+		if IsValid(ent) and IsValid(rag) and ent:IsNPC() and (loot or (ent.organism and IsExtendedNPC(class))) then
 			rag.inventory = {}
 			rag.inventory.Weapons = {}
 		
@@ -113,7 +230,7 @@ local math_random, math_Rand = math.random, math.Rand
 
 			rag.armors = ent.armors
 			
-			for k, wep in pairs(loot) do
+			for k, wep in pairs(loot or {}) do
 				local weapon = weapons.Get(wep)
 				if rag.inventory.Weapons and rag.inventory.Weapons[wep] then return end
 				rag.inventory.Weapons = rag.inventory.Weapons or {}
@@ -350,7 +467,8 @@ local math_random, math_Rand = math.random, math.Rand
 	}
 	hook.Add("OnEntityCreated", "toughnpcs", function(ent)
 		timer.Simple(0.2, function()
-			if hg_toughnpcs:GetBool() and IsValid(ent) and ent:IsNPC() and npcToBuff[ent:GetClass()] then
+			-- (an NPC that got up again keeps the health it had, see sv_npc_fake.lua)
+			if hg_toughnpcs:GetBool() and IsValid(ent) and ent:IsNPC() and npcToBuff[ent:GetClass()] and not ent.hgFakeGetUp then
 				ent:SetHealth(npcToBuff[ent:GetClass()])
 				ent:SetMaxHealth(npcToBuff[ent:GetClass()])
 				ent:SetPlaybackRate(2)
